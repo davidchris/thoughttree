@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.2
 
 - Upgraded the Rust ACP SDK (`agent-client-protocol`) from 2.1.0 to 5.8.0 (`agent-client-protocol-schema` 1.24.0).
 - Migrated the bundled Claude sidecar from the deprecated `@zed-industries/claude-code-acp` 0.16.2 to `@agentclientprotocol/claude-agent-acp` 0.114.0, renamed the sidecar binary to `claude-agent-acp`, and disabled Bun `.env`/`bunfig.toml` autoloading in the compiled sidecar.
