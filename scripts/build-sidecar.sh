@@ -1,11 +1,11 @@
 #!/bin/bash
-# Build claude-code-acp sidecar for specified or current platform
+# Build claude-agent-acp sidecar for specified or current platform
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 # The adapter version and its dependency tree are pinned in package.json and bun.lock.
-ADAPTER_ENTRY="$PROJECT_ROOT/node_modules/@zed-industries/claude-code-acp/dist/index.js"
+ADAPTER_ENTRY="$PROJECT_ROOT/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js"
 BINARIES_DIR="$PROJECT_ROOT/binaries"
 
 # Target can be passed as argument: darwin-arm64, darwin-x64, linux-x64, windows-x64
@@ -20,8 +20,10 @@ build_target() {
     bun build "$ADAPTER_ENTRY" \
         --compile \
         --minify \
+        --no-compile-autoload-dotenv \
+        --no-compile-autoload-bunfig \
         --target="$bun_target" \
-        --outfile "$BINARIES_DIR/claude-code-acp-${rust_triple}${ext}"
+        --outfile "$BINARIES_DIR/claude-agent-acp-${rust_triple}${ext}"
 }
 
 detect_platform() {
@@ -52,7 +54,7 @@ detect_platform() {
     esac
 }
 
-echo "Building claude-code-acp sidecar..."
+echo "Building claude-agent-acp sidecar..."
 
 # Ensure bun is available (check common install locations)
 if ! command -v bun &> /dev/null; then
@@ -112,4 +114,4 @@ case "$TARGET" in
 esac
 
 echo "Sidecar binaries built successfully:"
-ls -lh "$BINARIES_DIR"/claude-code-acp-* 2>/dev/null || echo "(no binaries found)"
+ls -lh "$BINARIES_DIR"/claude-agent-acp-* 2>/dev/null || echo "(no binaries found)"

@@ -29,7 +29,7 @@
 
 use std::path::Path;
 
-use agent_client_protocol::schema::v1::{ContentBlock, ImageContent, ResourceLink, TextContent};
+use agent_client_protocol::v1::schema::{ContentBlock, ImageContent, ResourceLink, TextContent};
 use base64::Engine;
 use url::Url;
 
@@ -244,7 +244,7 @@ fn map_error(err: VaultFileError, path: &str) -> AttachmentError {
 mod tests {
     use std::fs;
 
-    use agent_client_protocol::schema::v1::{
+    use agent_client_protocol::v1::schema::{
         ContentBlock, ImageContent, ResourceLink, TextContent,
     };
     use base64::Engine;

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     ContentBlock, PermissionOption, PermissionOptionKind, RequestPermissionOutcome,
     RequestPermissionRequest, RequestPermissionResponse, SelectedPermissionOutcome,
     SessionNotification, SessionUpdate,
@@ -432,7 +432,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex as StdMutex};
 
-    use agent_client_protocol::schema::v1::{
+    use agent_client_protocol::v1::schema::{
         ContentBlock, ContentChunk, PermissionOption, PermissionOptionKind,
         RequestPermissionOutcome, RequestPermissionRequest, SessionNotification, SessionUpdate,
         TextContent, ToolCall, ToolCallId, ToolCallUpdate, ToolCallUpdateFields, UsageUpdate,
@@ -567,7 +567,7 @@ mod tests {
         title: &str,
         locations: Option<Vec<PathBuf>>,
     ) -> RequestPermissionOutcome {
-        use agent_client_protocol::schema::v1::ToolCallLocation;
+        use agent_client_protocol::v1::schema::ToolCallLocation;
 
         let mut fields = ToolCallUpdateFields::new().title(title);
         if let Some(locations) = locations {
@@ -658,7 +658,7 @@ mod tests {
 
     #[test]
     fn close_turn_emits_provenance_with_vault_file_references() {
-        use agent_client_protocol::schema::v1::{ToolCallLocation, ToolCallStatus, ToolKind};
+        use agent_client_protocol::v1::schema::{ToolCallLocation, ToolCallStatus, ToolKind};
 
         let vault = tempfile::tempdir().unwrap();
         std::fs::write(vault.path().join("notes.md"), "hi").unwrap();

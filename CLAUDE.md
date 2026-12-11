@@ -40,7 +40,7 @@ ESLint (`eslint.config.js`, type-aware via typescript-eslint) and Clippy (`clipp
 
 ThoughtTree is a DAG-based conversation tool: a native GPUI app (`crates/thoughttree-gpui`) edits the Graph through a pure Rust model (`crates/thoughttree-gpui-model`) and calls in-process desktop services (`crates/thoughttree-desktop`), which run provider sessions in `crates/thoughttree-core` through the Agent Client Protocol.
 
-**Data flow:** User interaction → GPUI view → `Desktop` service → ACP client → provider adapter subprocess (codex-acp or the bundled claude-code-acp) → streaming `DesktopEvent`s back to the view
+**Data flow:** User interaction → GPUI view → `Desktop` service → ACP client → provider adapter subprocess (codex-acp or the bundled claude-agent-acp) → streaming `DesktopEvent`s back to the view
 
 See README.md for detailed architecture diagrams and component breakdown.
 
@@ -48,7 +48,7 @@ See README.md for detailed architecture diagrams and component breakdown.
 
 The ACP client (`crates/thoughttree-core/src/acp/`) has critical implementation details:
 
-- **SDK 2.x builder model:** `Client.builder().on_receive_notification(..).on_receive_request(..).connect_with(transport, main_fn)`; schema types live under `agent_client_protocol::schema::v1`
+- **SDK 5.x builder model:** `Client.v1().on_receive_notification(..).on_receive_request(..).connect_with(transport, main_fn)`; v1 schema types live under `agent_client_protocol::v1::schema`
 - **tokio-util compat layer required:** transport is `ByteStreams::new(stdin.compat_write(), stdout.compat())` — SDK uses `futures-io` traits, not tokio's
 - **Handlers must be `Send`:** `SessionClient` (our trait) uses `#[async_trait]`; sessions still run on a `tokio::task::LocalSet` for the stderr logger
 - **Dispatch loop:** handlers block further message processing; permission prompts are answered from `cx.spawn` so streaming continues while the user decides

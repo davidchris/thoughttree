@@ -166,7 +166,7 @@ Project files are saved in format v5 once this version runs; older ThoughtTree b
  Vault files and guarded saves
  Recovery and provider discovery
             │
-codex-acp or bundled claude-code-acp
+codex-acp or bundled claude-agent-acp
 ```
 
 ThoughtTree uses the [Agent Client Protocol (ACP)](https://agentclientprotocol.com/) to communicate with Codex and Claude Code.
@@ -190,8 +190,8 @@ Provider CLI configuration also applies to ThoughtTree sessions.
 
 ## Codex connection check
 
-The integration was checked with `@agentclientprotocol/codex-acp` 1.11.0 on 2026-09-14.
-The shared core uses the 2.x Rust ACP SDK.
+The integration was checked with `@agentclientprotocol/codex-acp` 2.13.0 and `@agentclientprotocol/claude-agent-acp` 0.114.0 on 2026-12-11.
+The shared core uses the 5.x Rust ACP SDK.
 
 The app adds known runtime directories to the adapter PATH for macOS desktop launches.
 Current adapters receive model and reasoning effort through `CODEX_CONFIG`.

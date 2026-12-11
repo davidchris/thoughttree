@@ -3,18 +3,20 @@
 //! ACP moved model selection into session config options (a `model` selector
 //! in `configOptions`, switched with `session/set_config_option`). The schema
 //! crate has dropped the older `models` list and `session/set_model`, but
-//! claude-code-acp 0.16 — the latest release and our bundled sidecar — still
-//! speaks only the old API. codex-acp 1.11 sends both. This module reads
-//! whichever the agent offers and issues the matching switch request.
+//! legacy adapters (such as claude-code-acp 0.16) still speak only the old
+//! API, while current claude-agent-acp and codex-acp send `configOptions`.
+//! This module reads whichever the agent offers and issues the matching switch
+//! request.
 
 use std::path::PathBuf;
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     NewSessionRequest, NewSessionResponse, SessionConfigKind, SessionConfigOption,
     SessionConfigOptionCategory, SessionConfigSelectOption, SessionConfigSelectOptions, SessionId,
     SetSessionConfigOptionRequest,
 };
-use agent_client_protocol::{Agent, ConnectionTo, JsonRpcRequest};
+use agent_client_protocol::v1::ConnectionTo;
+use agent_client_protocol::{Agent, JsonRpcRequest};
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 

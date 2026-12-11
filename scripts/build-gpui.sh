@@ -34,10 +34,10 @@ if [[ ! -x "$GPUI_BINARY" ]]; then
 fi
 
 GPUI_HOST="$(rustc -vV | sed -n 's/^host: //p')"
-GPUI_SIDECAR="$GPUI_ROOT/binaries/claude-code-acp-$GPUI_HOST"
+GPUI_SIDECAR="$GPUI_ROOT/binaries/claude-agent-acp-$GPUI_HOST"
 if [[ "$(uname -s)" != Darwin ]]; then
     if [[ -x "$GPUI_SIDECAR" ]]; then
-        cp "$GPUI_SIDECAR" "$GPUI_TARGET/$GPUI_PROFILE/claude-code-acp"
+        cp "$GPUI_SIDECAR" "$GPUI_TARGET/$GPUI_PROFILE/claude-agent-acp"
     fi
     echo "$GPUI_BINARY"
     exit 0
@@ -48,7 +48,7 @@ mkdir -p "$GPUI_BUNDLE/Contents/MacOS" "$GPUI_BUNDLE/Contents/Resources"
 cp "$GPUI_BINARY" "$GPUI_BUNDLE/Contents/MacOS/thoughttree-gpui"
 cp "$GPUI_ROOT/crates/thoughttree-gpui/resources/icon.icns" "$GPUI_BUNDLE/Contents/Resources/icon.icns"
 if [[ -x "$GPUI_SIDECAR" ]]; then
-    cp "$GPUI_SIDECAR" "$GPUI_BUNDLE/Contents/MacOS/claude-code-acp"
+    cp "$GPUI_SIDECAR" "$GPUI_BUNDLE/Contents/MacOS/claude-agent-acp"
 else
     echo "Claude sidecar absent. Run bun run build:sidecar, then package again to include it." >&2
 fi

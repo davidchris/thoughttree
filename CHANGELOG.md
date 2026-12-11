@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Upgraded the Rust ACP SDK (`agent-client-protocol`) from 2.1.0 to 5.8.0 (`agent-client-protocol-schema` 1.24.0).
+- Migrated the bundled Claude sidecar from the deprecated `@zed-industries/claude-code-acp` 0.16.2 to `@agentclientprotocol/claude-agent-acp` 0.114.0, renamed the sidecar binary to `claude-agent-acp`, and disabled Bun `.env`/`bunfig.toml` autoloading in the compiled sidecar.
+- Verified live ACP integration with `@agentclientprotocol/codex-acp` 2.13.0 and `@agentclientprotocol/claude-agent-acp` 0.114.0.
+
 ## 0.7.1
 
 - Security: the app no longer approves a tool request automatically unless the request names its files and every file is in your notes directory. With Claude Code, this stops a shell command or a read outside the notes directory from running without a prompt. An approval now applies to one request only, not to the rest of the session.
