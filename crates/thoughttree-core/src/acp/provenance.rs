@@ -18,7 +18,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     SessionUpdate, ToolCall, ToolCallId, ToolCallStatus, ToolCallUpdate, ToolKind,
 };
 use serde::Serialize;
@@ -343,7 +343,7 @@ impl TurnRecorder {
 }
 
 fn paths_of(
-    locations: Option<&[agent_client_protocol::schema::v1::ToolCallLocation]>,
+    locations: Option<&[agent_client_protocol::v1::schema::ToolCallLocation]>,
 ) -> Vec<PathBuf> {
     locations
         .map(|locations| locations.iter().map(|loc| loc.path.clone()).collect())
@@ -532,7 +532,7 @@ fn variant_name(update: &SessionUpdate) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use agent_client_protocol::schema::v1::{
+    use agent_client_protocol::v1::schema::{
         ContentBlock, ContentChunk, TextContent, ToolCallLocation, ToolCallUpdateFields,
     };
     use std::sync::atomic::{AtomicU64, Ordering};

@@ -56,7 +56,7 @@ bun run build:sidecar
 scripts/build-gpui.sh --debug --no-build
 ```
 
-`bun run build:sidecar` writes `binaries/claude-code-acp-<target triple>`.
+`bun run build:sidecar` writes `binaries/claude-agent-acp-<target triple>`.
 The bundle script copies the current architecture's sidecar when it exists.
 On macOS, a debug `cargo run` also finds it there. Release builds use only the sidecar next to the executable.
 It does not download, authenticate, or configure a provider.

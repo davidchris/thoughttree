@@ -124,7 +124,7 @@ fn availability(provider: &AgentProvider, paths: &ProviderPaths) -> ProviderStat
             provider: provider.clone(),
             available: false,
             error_message: Some(
-                "claude-code-acp sidecar not found (dev: run bun run build:sidecar)".into(),
+                "claude-agent-acp sidecar not found (dev: run bun run build:sidecar)".into(),
             ),
         };
     }

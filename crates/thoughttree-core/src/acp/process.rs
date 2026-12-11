@@ -15,7 +15,7 @@ const DEV_SIDECAR_TRIPLE: &str = "x86_64-apple-darwin";
 #[cfg(not(target_os = "macos"))]
 const DEV_SIDECAR_TRIPLE: &str = "";
 
-/// Find the bundled claude-code-acp sidecar binary. Only debug builds look
+/// Find the bundled claude-agent-acp sidecar binary. Only debug builds look
 /// for the development build: an installed app's ancestors include
 /// `/Applications`, `~/Downloads` and a DMG mount.
 pub fn find_sidecar_path() -> Option<PathBuf> {
@@ -31,7 +31,7 @@ pub fn find_sidecar_path() -> Option<PathBuf> {
 /// The sidecar next to the executable (an app bundle), else the development
 /// build in `binaries/` or `target/` of an ancestor directory.
 fn find_sidecar_from(exe_dir: &Path, target_triple: &str) -> Option<PathBuf> {
-    let sidecar = exe_dir.join("claude-code-acp");
+    let sidecar = exe_dir.join("claude-agent-acp");
     if sidecar.exists() {
         return Some(sidecar);
     }
@@ -40,9 +40,9 @@ fn find_sidecar_from(exe_dir: &Path, target_triple: &str) -> Option<PathBuf> {
     }
     exe_dir.ancestors().take(10).find_map(|dir| {
         [
-            dir.join(format!("binaries/claude-code-acp-{target_triple}")),
-            dir.join("target/debug/claude-code-acp"),
-            dir.join("target/release/claude-code-acp"),
+            dir.join(format!("binaries/claude-agent-acp-{target_triple}")),
+            dir.join("target/debug/claude-agent-acp"),
+            dir.join("target/release/claude-agent-acp"),
         ]
         .into_iter()
         .find(|path| path.exists())
@@ -146,7 +146,7 @@ pub fn find_provider_executable(
     found
 }
 
-/// Spawn the claude-code-acp sidecar
+/// Spawn the claude-agent-acp sidecar
 pub async fn spawn_claude_code_acp(
     notes_directory: &Path,
     custom_path: Option<&str>,
@@ -154,7 +154,7 @@ pub async fn spawn_claude_code_acp(
 ) -> anyhow::Result<tokio::process::Child> {
     let sidecar_path = find_sidecar_path().ok_or_else(|| {
         anyhow::anyhow!(
-            "claude-code-acp sidecar not found.\n\
+            "claude-agent-acp sidecar not found.\n\
              For development: run 'bun run build:sidecar' first.\n\
              For users: the app bundle may be corrupted."
         )
@@ -164,7 +164,7 @@ pub async fn spawn_claude_code_acp(
     let claude_cli_path = resolve_adapter_path(&AgentProvider::ClaudeCode, custom_path)?;
 
     info!(
-        "Spawning claude-code-acp sidecar: {:?} in {:?}",
+        "Spawning claude-agent-acp sidecar: {:?} in {:?}",
         sidecar_path, notes_directory
     );
     info!("Using Claude Code CLI at: {:?}", claude_cli_path);
@@ -425,16 +425,16 @@ mod tests {
         let triple = "aarch64-apple-darwin";
         assert_eq!(find_sidecar_from(&exe_dir, triple), None);
 
-        // scripts/build-sidecar.sh writes binaries/claude-code-acp-<triple>.
+        // scripts/build-sidecar.sh writes binaries/claude-agent-acp-<triple>.
         let built = repo
             .path()
-            .join("binaries/claude-code-acp-aarch64-apple-darwin");
+            .join("binaries/claude-agent-acp-aarch64-apple-darwin");
         std::fs::create_dir_all(built.parent().unwrap()).unwrap();
         std::fs::write(&built, "").unwrap();
         assert_eq!(find_sidecar_from(&exe_dir, triple), Some(built));
 
         // A bundle's sidecar next to the executable wins.
-        let bundled = exe_dir.join("claude-code-acp");
+        let bundled = exe_dir.join("claude-agent-acp");
         std::fs::write(&bundled, "").unwrap();
         assert_eq!(find_sidecar_from(&exe_dir, triple), Some(bundled));
     }

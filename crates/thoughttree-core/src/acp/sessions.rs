@@ -2,14 +2,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::schema::ProtocolVersion;
+use agent_client_protocol::v1::schema::{
     ContentBlock, Implementation, InitializeRequest, InitializeResponse, PromptRequest,
     RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse,
     SessionNotification, TextContent,
 };
-use agent_client_protocol::schema::ProtocolVersion;
+use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::{
-    on_receive_notification, on_receive_request, Agent, ByteStreams, Client, ConnectionTo,
+    on_receive_notification, on_receive_request, Agent, ByteStreams, Client,
 };
 use chrono::Local;
 use tokio::task::JoinHandle;
@@ -83,7 +84,7 @@ async fn connect_agent<T>(
     let notifier = client.clone();
     let permitter = client;
     let result = Client
-        .builder()
+        .v1()
         .name(tag)
         .on_receive_notification(
             async move |notification: SessionNotification, _cx: ConnectionTo<Agent>| {
