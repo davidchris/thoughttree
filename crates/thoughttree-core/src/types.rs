@@ -105,7 +105,7 @@ pub struct ProviderStatus {
 }
 
 /// Model info discovered from ACP CreateSessionResponse.models.available_models
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelInfo {
     pub model_id: String,
     pub display_name: String,

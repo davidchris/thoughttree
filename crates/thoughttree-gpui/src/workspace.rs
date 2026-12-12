@@ -772,9 +772,31 @@ impl Workspace {
             }
             return;
         }
+        self.apply_model_result(id, result);
+    }
+
+    fn apply_model_result(&mut self, id: &'static str, result: Result<Vec<ModelInfo>, String>) {
+        let in_settings = matches!(self.modal, Some(Modal::Settings));
         match result {
             Ok(models) => {
+                if in_settings {
+                    let count = models.len();
+                    let label = if count == 1 { "model" } else { "models" };
+                    let status = if self.models.get(id) == Some(&models) {
+                        "No changes"
+                    } else {
+                        "Refreshed"
+                    };
+                    self.dialogs
+                        .model_results
+                        .insert(id, format!("{status} · {count} {label}"));
+                }
                 self.models.insert(id.into(), models);
+            }
+            Err(error) if in_settings => {
+                self.dialogs
+                    .model_results
+                    .insert(id, format!("Refresh failed. {error}"));
             }
             Err(error) => self.notice = Some(error),
         }
@@ -783,21 +805,29 @@ impl Workspace {
     /// A different executable may offer different models.
     pub(crate) fn invalidate_models(&mut self, provider: &AgentProvider, cx: &mut Context<Self>) {
         self.models.remove(provider.descriptor().id);
+        self.dialogs.model_results.remove(provider.descriptor().id);
         if *provider == self.provider {
             self.ensure_models(cx);
         }
     }
 
     pub(crate) fn ensure_models(&mut self, cx: &mut Context<Self>) {
-        let id = self.provider.descriptor().id;
-        if self.models.contains_key(id) || self.discovering_models.contains(id) {
+        if !self.models.contains_key(self.provider.descriptor().id) {
+            self.refresh_models(self.provider.clone(), cx);
+        }
+    }
+
+    pub(crate) fn refresh_models(&mut self, provider: AgentProvider, cx: &mut Context<Self>) {
+        let id = provider.descriptor().id;
+        if self.discovering_models.contains(id) {
             return;
         }
-        match self.desktop.discover_models(self.provider.clone()) {
+        self.dialogs.model_results.remove(id);
+        match self.desktop.discover_models(provider) {
             Ok(()) => {
                 self.discovering_models.insert(id.into());
             }
-            Err(error) => self.notice = Some(error),
+            Err(error) => self.apply_model_result(id, Err(error)),
         }
         cx.notify();
     }
