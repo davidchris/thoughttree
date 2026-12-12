@@ -259,6 +259,34 @@ fn model_catalog_loading_is_per_provider_and_completed_empty_catalogs_are_cached
 }
 
 #[gpui::test]
+fn settings_refresh_reloads_cached_models_and_reports_completion(cx: &mut TestAppContext) {
+    let (directory, workspace, cx, native_events) = workspace(cx);
+    let events = replace_desktop(directory.path(), &workspace, cx);
+    cx.simulate_resize(gpui::size(gpui::px(1440.), gpui::px(1200.)));
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.models.insert("codex".into(), vec![]);
+            this.open_modal(Modal::Settings, window, cx);
+        });
+    });
+    click(cx, "model-codex");
+    for _ in 0..2 {
+        click(cx, "discover-codex");
+        assert!(workspace.read_with(cx, |this, _| this.discovering_models.contains("codex")));
+        assert!(cx.debug_bounds("model-result-codex").is_none());
+        native_events.try_send(next_event(&events)).unwrap();
+        cx.run_until_parked();
+        workspace.read_with(cx, |this, _| {
+            assert!(!this.discovering_models.contains("codex"));
+            assert_eq!(this.models["codex"].len(), 2);
+            assert!(this.notice.is_none());
+        });
+        assert!(cx.debug_bounds("model-codex-fixture-alternate").is_some());
+        assert!(cx.debug_bounds("model-result-codex").is_some());
+    }
+}
+
+#[gpui::test]
 fn native_generation_resolves_explicit_project_and_global_preferences_independently(
     cx: &mut TestAppContext,
 ) {

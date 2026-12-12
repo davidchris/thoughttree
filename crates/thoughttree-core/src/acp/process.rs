@@ -275,6 +275,23 @@ fn adapter_command_with_path(path: &Path, inherited_path: Option<&std::ffi::OsSt
     command
 }
 
+/// The adapter's bundled CLI can lag behind the user's installed model catalog.
+/// Only look alongside the resolved adapter, never in the Vault or on PATH.
+fn sibling_codex(adapter: &Path) -> Option<PathBuf> {
+    let cli = adapter.parent()?.join("codex");
+    if !cli.is_absolute() || !cli.is_file() {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if cli.metadata().ok()?.permissions().mode() & 0o111 == 0 {
+            return None;
+        }
+    }
+    Some(cli)
+}
+
 /// Spawn a provider's ACP adapter over stdio — no sidecar. Extra args carry
 /// per-spawn config such as the model override.
 pub async fn spawn_plain_adapter(
@@ -293,6 +310,11 @@ pub async fn spawn_plain_adapter(
 
     let mut command = adapter_command(&adapter_path);
     if matches!(provider, AgentProvider::Codex) {
+        if std::env::var_os("CODEX_PATH").is_none() {
+            if let Some(cli) = sibling_codex(&adapter_path) {
+                command.env("CODEX_PATH", cli);
+            }
+        }
         let mut config = match std::env::var("CODEX_CONFIG") {
             Ok(value) => serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&value)
                 .map_err(|_| anyhow::anyhow!("CODEX_CONFIG must be a JSON object"))?,
@@ -391,7 +413,12 @@ mod tests {
     fn codex_spawn_applies_model_and_effort_to_current_adapter() {
         let dir = tempfile::tempdir().unwrap();
         let adapter = dir.path().join("codex-acp");
-        executable(&adapter, "#!/bin/sh\nprintf '%s' \"$CODEX_CONFIG\"\n");
+        let cli = dir.path().join("codex");
+        executable(&cli, "#!/bin/sh\nexit 0\n");
+        executable(
+            &adapter,
+            "#!/bin/sh\nprintf '%s' \"$CODEX_PATH\" >&2\nprintf '%s' \"$CODEX_CONFIG\"\n",
+        );
         let mut paths = ProviderPaths::default();
         paths.set(
             &AgentProvider::Codex,
@@ -415,6 +442,13 @@ mod tests {
             .expect("modern adapter must receive CODEX_CONFIG, not just ignored CLI flags");
         assert_eq!(config["model"], "gpt-5.6-sol");
         assert_eq!(config["model_reasoning_effort"], "medium");
+        let expected = std::env::var_os("CODEX_PATH")
+            .map(PathBuf::from)
+            .unwrap_or(cli);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            expected.to_string_lossy()
+        );
     }
 
     #[test]

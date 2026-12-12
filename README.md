@@ -23,8 +23,12 @@ npm install -g @agentclientprotocol/codex-acp@latest
 codex-acp login
 ```
 
-The adapter includes a compatible Codex CLI. It uses your Codex authentication.
-The model menus read the models available to your account from the adapter.
+The adapter includes a Codex CLI and uses your Codex authentication.
+For model discovery and chat, ThoughtTree honors `CODEX_PATH` first, then uses an executable
+`codex` next to `codex-acp`. Otherwise the adapter uses its bundled CLI.
+In Settings, **Refresh models** asks the adapter for your account’s models again and reports
+the count or an error. It does not update the CLI. If a model is missing, check which
+CLI the adapter uses. Older versions can return a shorter list.
 See the [Codex model documentation](https://learn.chatgpt.com/docs/models) for model availability.
 
 For Claude Code, follow the [installation guide](https://code.claude.com/docs/en/overview), then run `claude` to authenticate.

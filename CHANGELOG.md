@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3
+
+- Codex model discovery and chat now use the `codex` executable installed next to `codex-acp`. Updating that CLI lets ThoughtTree pick up newly available models. An explicit `CODEX_PATH` still takes priority, and the adapter uses its bundled CLI when neither is available.
+- **Refresh models** in Settings now shows progress, the model count, and whether the list changed. If the refresh fails, the previous list stays available and the error appears next to the provider.
+
 ## 0.7.2
 
 - Upgraded the Rust ACP SDK (`agent-client-protocol`) from 2.1.0 to 5.8.0 (`agent-client-protocol-schema` 1.24.0).

@@ -43,6 +43,7 @@ pub(crate) struct DialogState {
     recent: bool,
     scope: Scope,
     expanded_models: Option<String>,
+    pub(crate) model_results: BTreeMap<&'static str, String>,
     compare: bool,
     disk: Option<String>,
     local: Option<String>,
@@ -133,6 +134,7 @@ impl DialogState {
             recent: true,
             scope: Scope::Global,
             expanded_models: None,
+            model_results: BTreeMap::new(),
             compare: false,
             disk: None,
             local: None,
@@ -383,6 +385,7 @@ impl Workspace {
                     .update(cx, |input, cx| input.set_value("", window, cx));
             }
             Modal::Settings => {
+                self.dialogs.model_results.clear();
                 let config = self.desktop.config();
                 for provider in AgentProvider::ALL {
                     let input = &self.dialogs.path_inputs[provider.descriptor().id];
@@ -1065,6 +1068,7 @@ impl Workspace {
         };
         let toggle_key = key.to_owned();
         let discover = provider.clone();
+        let refreshing = self.discovering_models.contains(key);
         let mut row = column()
             .gap_2()
             .p_3()
@@ -1097,20 +1101,22 @@ impl Workspace {
                             cx.notify();
                         },
                     ))
-                    .child(button(
+                    .child(button_enabled(
                         &format!("discover-{key}"),
-                        "Refresh models",
-                        false,
-                        cx,
-                        move |this, _, cx| {
-                            this.notice = match this.desktop.discover_models(discover.clone()) {
-                                Ok(()) => Some("Discovering available models…".into()),
-                                Err(error) => Some(error),
-                            };
-                            cx.notify();
+                        if refreshing {
+                            "Refreshing…"
+                        } else {
+                            "Refresh models"
                         },
+                        false,
+                        !refreshing,
+                        cx,
+                        move |this, _, cx| this.refresh_models(discover.clone(), cx),
                     )),
             );
+        if let Some(result) = self.dialogs.model_results.get(key) {
+            row = row.child(hint(result).debug_selector(|| format!("model-result-{key}")));
+        }
         if self.dialogs.expanded_models.as_deref() == Some(key) {
             let mut choices = column().gap_1();
             let default_provider = provider.clone();
