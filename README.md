@@ -37,11 +37,20 @@ Gemini is no longer an available provider. Saved Gemini messages remain readable
 
 ## Download and Install
 
-For macOS on Apple silicon, download `ThoughtTree_<version>_aarch64.dmg` from [GitHub Releases](https://github.com/davidchris/thoughttree/releases).
+On an Apple silicon Mac, quit ThoughtTree and run this from the repository with [just](https://just.systems/) and an authenticated [GitHub CLI](https://cli.github.com/).
+
+```bash
+just install
+```
+
+This downloads the latest GitHub release, checks the DMG's SHA-256 digest and the app signature, and installs or replaces `/Applications/ThoughtTree.app`. Run the same command to update.
+
+To install manually, download `ThoughtTree_<version>_aarch64.dmg` from [GitHub Releases](https://github.com/davidchris/thoughttree/releases/latest).
 
 1. Open the `.dmg` file.
 2. Drag **ThoughtTree** onto the **Applications** link.
-3. Open ThoughtTree. The app has an ad-hoc signature and is not notarized, so macOS blocks the first launch. Open **System Settings > Privacy & Security** and select **Open Anyway**.
+
+Open ThoughtTree. The app has an ad-hoc signature and is not notarized. If macOS blocks the first launch, open **System Settings > Privacy & Security** and select **Open Anyway**.
 
 From v0.7.0, the release contains the native GPUI app. It replaces the Tauri app on macOS and keeps your settings and recent Projects.
 v0.6.0 is the final release for Linux and Windows. It gets no further fixes.
@@ -130,6 +139,8 @@ On macOS, run the native view and interaction tests:
 ```bash
 cargo test --locked -p thoughttree-gpui
 ```
+
+On Apple silicon, `./test/install-latest.sh` tests installation and replacement with the latest GitHub release in a temporary directory. It requires `just` and an authenticated `gh`.
 
 The desktop service tests use an offline ACP fixture. They do not use your provider account.
 The [fixture guide](docs/gpui/fixture-adapter.md) explains how to run the app with isolated settings and synthetic data.
