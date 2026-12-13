@@ -13,3 +13,7 @@ verify: deps
 # Install the packages that check the TypeScript graph model.
 deps:
     bun install --frozen-lockfile
+
+# Install or update ThoughtTree from the latest GitHub release on Apple silicon.
+install directory="/Applications":
+    ./scripts/install-latest.sh {{quote(directory)}}
