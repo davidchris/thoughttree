@@ -2018,3 +2018,229 @@ fn lineage_highlight_follows_a_single_selected_node(cx: &mut TestAppContext) {
     cx.simulate_click(blank, Modifiers::default());
     assert!(lineage(cx).is_empty());
 }
+
+#[gpui::test]
+fn pinch_zooms_canvas_anchored_at_cursor_position(cx: &mut TestAppContext) {
+    let (_directory, workspace, cx, _events) = workspace(cx);
+    cx.simulate_resize(size(px(1440.), px(940.)));
+    cx.run_until_parked();
+    let canvas_bounds = cx.debug_bounds("graph-canvas").unwrap();
+    let offset = Position { x: 320., y: 210. };
+    let pinch_pos = point(
+        canvas_bounds.origin.x + px(offset.x as f32),
+        canvas_bounds.origin.y + px(offset.y as f32),
+    );
+    let initial = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+    let graph_anchor = initial.graph(offset);
+
+    cx.simulate_event(gpui::PinchEvent {
+        position: pinch_pos,
+        delta: 0.25,
+        phase: gpui::TouchPhase::Moved,
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let zoomed_in = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+    assert!(zoomed_in.zoom > initial.zoom);
+    let screen_in = zoomed_in.screen(graph_anchor);
+    assert!((screen_in.x - offset.x).abs() < 1e-6);
+    assert!((screen_in.y - offset.y).abs() < 1e-6);
+
+    cx.simulate_event(gpui::PinchEvent {
+        position: pinch_pos,
+        delta: -0.4,
+        phase: gpui::TouchPhase::Moved,
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let zoomed_out = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+    assert!(zoomed_out.zoom < initial.zoom);
+    let screen_out = zoomed_out.screen(graph_anchor);
+    assert!((screen_out.x - offset.x).abs() < 1e-6);
+    assert!((screen_out.y - offset.y).abs() < 1e-6);
+
+    // Pinching over a node card also zooms the canvas.
+    let card_point = graph_point(&workspace, cx, Position { x: 40., y: 240. });
+    cx.simulate_event(gpui::PinchEvent {
+        position: card_point,
+        delta: 0.2,
+        phase: gpui::TouchPhase::Moved,
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let after_card = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+    assert!(after_card.zoom > zoomed_out.zoom);
+
+    // Pinching works immediately after keyboard input without moving the pointer.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.simulate_event(gpui::PinchEvent {
+        position: pinch_pos,
+        delta: 0.25,
+        phase: gpui::TouchPhase::Moved,
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let after_key = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+    assert!(after_key.zoom > after_card.zoom);
+
+    // Cancelled, zero, and non-finite deltas are ignored.
+    for (delta, phase) in [
+        (0.5, gpui::TouchPhase::Cancelled),
+        (0.0, gpui::TouchPhase::Moved),
+        (f32::NAN, gpui::TouchPhase::Moved),
+        (f32::INFINITY, gpui::TouchPhase::Moved),
+        (f32::NEG_INFINITY, gpui::TouchPhase::Moved),
+    ] {
+        cx.simulate_event(gpui::PinchEvent {
+            position: pinch_pos,
+            delta,
+            phase,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let after_noop = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+        assert_eq!(after_noop.zoom, after_key.zoom);
+        assert_eq!(after_noop.pan, after_key.pan);
+    }
+}
+
+#[gpui::test]
+fn pinch_zoom_clamps_to_viewport_limits(cx: &mut TestAppContext) {
+    let (_directory, workspace, cx, _events) = workspace(cx);
+    cx.simulate_resize(size(px(1440.), px(940.)));
+    cx.run_until_parked();
+    let canvas_bounds = cx.debug_bounds("graph-canvas").unwrap();
+    let offset = Position { x: 410., y: 270. };
+    let pinch_pos = point(
+        canvas_bounds.origin.x + px(offset.x as f32),
+        canvas_bounds.origin.y + px(offset.y as f32),
+    );
+    let initial = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+    let graph_anchor = initial.graph(offset);
+
+    cx.simulate_event(gpui::PinchEvent {
+        position: pinch_pos,
+        delta: 100.0,
+        phase: gpui::TouchPhase::Moved,
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let max_view = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+    assert_eq!(max_view.zoom, 3.0);
+    let screen_max = max_view.screen(graph_anchor);
+    assert!((screen_max.x - offset.x).abs() < 1e-6);
+    assert!((screen_max.y - offset.y).abs() < 1e-6);
+
+    cx.simulate_event(gpui::PinchEvent {
+        position: pinch_pos,
+        delta: -100.0,
+        phase: gpui::TouchPhase::Moved,
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let min_view = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+    assert_eq!(min_view.zoom, 0.1);
+    let screen_min = min_view.screen(graph_anchor);
+    assert!((screen_min.x - offset.x).abs() < 1e-6);
+    assert!((screen_min.y - offset.y).abs() < 1e-6);
+}
+
+#[gpui::test]
+fn side_panel_modal_palette_and_permission_pinches_do_not_zoom_the_graph(cx: &mut TestAppContext) {
+    let (_directory, workspace, cx, _events) = workspace(cx);
+    cx.simulate_resize(size(px(1440.), px(940.)));
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.preview("answer".into(), false, window, cx);
+        })
+    });
+    cx.run_until_parked();
+
+    let side_panel = cx.debug_bounds("side-panel").expect("side panel").center();
+    let panel_scroll = cx
+        .debug_bounds("panel-scroll")
+        .expect("panel scroll")
+        .center();
+    let before_panel = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+    for position in [side_panel, panel_scroll] {
+        for delta in [0.5, -0.5] {
+            cx.simulate_event(gpui::PinchEvent {
+                position,
+                delta,
+                phase: gpui::TouchPhase::Moved,
+                ..Default::default()
+            });
+            cx.run_until_parked();
+            let after = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+            assert_eq!(
+                after.zoom, before_panel.zoom,
+                "side panel pinch zoomed underlying Graph"
+            );
+            assert_eq!(
+                after.pan, before_panel.pan,
+                "side panel pinch panned underlying Graph"
+            );
+        }
+    }
+
+    for overlay in ["settings", "palette", "permission"] {
+        match overlay {
+            "settings" => cx.dispatch_action(crate::commands::ShowSettings),
+            "palette" => cx.dispatch_action(crate::commands::SearchNodes),
+            "permission" => workspace.update(cx, |this, cx| {
+                this.permissions.push_back(Default::default());
+                cx.notify();
+            }),
+            _ => unreachable!(),
+        }
+        cx.run_until_parked();
+        let before = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+        for position in [point(px(720.), px(600.)), point(px(25.), px(200.))] {
+            for delta in [0.5, -0.5] {
+                cx.simulate_event(gpui::PinchEvent {
+                    position,
+                    delta,
+                    phase: gpui::TouchPhase::Moved,
+                    ..Default::default()
+                });
+                cx.run_until_parked();
+                let after = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+                assert_eq!(
+                    after.zoom, before.zoom,
+                    "{overlay} pinch zoomed underlying Graph"
+                );
+                assert_eq!(
+                    after.pan, before.pan,
+                    "{overlay} pinch panned underlying Graph"
+                );
+            }
+        }
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                this.modal = None;
+                this.palette = None;
+                this.permissions.clear();
+                this.focus.focus(window, cx);
+                cx.notify();
+            })
+        });
+        cx.run_until_parked();
+
+        // Positive control: once the overlay closes, pinching at the same canvas
+        // position resumes zooming even without moving the pointer first.
+        let before_control = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+        cx.simulate_event(gpui::PinchEvent {
+            position: point(px(25.), px(200.)),
+            delta: 0.25,
+            phase: gpui::TouchPhase::Moved,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let after_control = workspace.read_with(cx, |this, cx| this.canvas.read(cx).viewport);
+        assert!(
+            after_control.zoom > before_control.zoom,
+            "pinch failed to resume after closing {overlay}"
+        );
+    }
+}

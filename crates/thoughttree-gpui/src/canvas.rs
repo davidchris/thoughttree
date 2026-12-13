@@ -277,6 +277,17 @@ impl GraphCanvas {
         ));
     }
 
+    fn pinch(&mut self, ev: &PinchEvent, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        if ev.phase == TouchPhase::Cancelled || !ev.delta.is_finite() || ev.delta == 0. {
+            return;
+        }
+        self.measure();
+        self.viewport
+            .zoom_at(f64::from(ev.delta).exp(), self.local(ev.position));
+        cx.notify();
+    }
+
     fn node_down(&mut self, id: String, ev: &MouseDownEvent, cx: &mut Context<Self>) {
         cx.stop_propagation();
         if !self.interactive {
@@ -707,6 +718,7 @@ impl Render for GraphCanvas {
         let view = self.viewport;
         let bounds_cell = self.bounds.clone();
         let owner = cx.weak_entity();
+        let pinch_owner = owner.clone();
         let positions: BTreeMap<_, _> =
             self.nodes.iter().map(|(n, p)| (n.id.clone(), *p)).collect();
         let lineage = self.lineage();
@@ -740,7 +752,7 @@ impl Render for GraphCanvas {
             _ => None,
         };
         let layer = canvas(
-            move |bounds, _, cx| {
+            move |bounds, window, cx| {
                 let resized = bounds_cell.get().size != bounds.size;
                 bounds_cell.set(bounds);
                 if resized {
@@ -749,8 +761,10 @@ impl Render for GraphCanvas {
                         cx.notify();
                     });
                 }
+                window.insert_hitbox(bounds, HitboxBehavior::Normal)
             },
-            move |bounds, _, window, _| {
+            move |bounds, hitbox, window, _| {
+                register_pinch(pinch_owner.clone(), hitbox, window);
                 let to_point = |p: Position| {
                     point(
                         bounds.origin.x + px(p.x as f32),
@@ -1020,6 +1034,17 @@ fn collapsed_text(node: &GraphNode) -> String {
         })
         .collect();
     format!("{prefix}...")
+}
+
+fn register_pinch(owner: WeakEntity<GraphCanvas>, hitbox: Hitbox, window: &mut Window) {
+    // `div().on_pinch()` checks `is_hovered()`, which GPUI suppresses after a
+    // keypress until the pointer moves; `should_handle_scroll()` still respects
+    // `.occlude()` overlays while working across keyboard and mouse modality.
+    window.on_mouse_event(move |event: &PinchEvent, phase, window, cx| {
+        if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+            let _ = owner.update(cx, |this, cx| this.pinch(event, cx));
+        }
+    });
 }
 
 fn control(
