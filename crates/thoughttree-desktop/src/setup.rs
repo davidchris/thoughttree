@@ -1,12 +1,21 @@
 //! User-initiated Provider setup. Only the Provider handles credentials.
 
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{
+    io,
+    path::Path,
+    process::{Output, Stdio},
+    time::Duration,
+};
 
 use async_channel::Sender;
 use thoughttree_core::acp::process::{
     adapter_command, find_provider_executable, find_sidecar_path, sibling_codex,
 };
-use tokio::{process::Command, time::timeout};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt},
+    process::{Child, Command},
+    time::timeout,
+};
 
 use crate::{AgentProvider, Desktop};
 
@@ -121,18 +130,65 @@ fn auth_command(provider: &AgentProvider, path: &Path, login: bool) -> Command {
             command
         }
     };
+    #[cfg(unix)]
+    command.process_group(0);
     command.stdin(Stdio::null()).kill_on_drop(true);
     command
 }
 
+// An external adapter can launch another CLI for login or status. Keep the
+// group leader unreaped until its output is drained so its ID cannot be reused.
+struct AuthChild(Child);
+
+#[cfg(unix)]
+impl Drop for AuthChild {
+    fn drop(&mut self) {
+        use rustix::process::{kill_process_group, Pid, Signal};
+        // Tokio clears the ID after a successful wait. Only interrupt pending work.
+        if let Some(id) = self
+            .0
+            .id()
+            .and_then(|id| i32::try_from(id).ok())
+            .and_then(Pid::from_raw)
+        {
+            let _ = kill_process_group(id, Signal::KILL);
+        }
+    }
+}
+
+async fn run_auth(provider: &AgentProvider, path: &Path, login: bool) -> io::Result<Output> {
+    async fn drain(pipe: Option<impl AsyncRead + Unpin>) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        if let Some(mut pipe) = pipe {
+            pipe.read_to_end(&mut bytes).await?;
+        }
+        Ok(bytes)
+    }
+
+    // Login may print a private URL. Only capture output from status checks.
+    let stream = || if login { Stdio::null() } else { Stdio::piped() };
+    let mut child = AuthChild(
+        auth_command(provider, path, login)
+            .stdout(stream())
+            .stderr(stream())
+            .spawn()?,
+    );
+    let (stdout, stderr) =
+        futures::future::try_join(drain(child.0.stdout.take()), drain(child.0.stderr.take()))
+            .await?;
+    let status = child.0.wait().await?;
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
+
 async fn signed_in(provider: &AgentProvider, path: &Path) -> Result<bool, String> {
-    let output = timeout(
-        Duration::from_secs(15),
-        auth_command(provider, path, false).output(),
-    )
-    .await
-    .map_err(|_| "Account check timed out. Check the executable in Settings.")?
-    .map_err(|_| "Could not start the Provider. Check the executable in Settings.")?;
+    let output = timeout(Duration::from_secs(15), run_auth(provider, path, false))
+        .await
+        .map_err(|_| "Account check timed out. Check the executable in Settings.")?
+        .map_err(|_| "Could not start the Provider. Check the executable in Settings.")?;
     // A legacy adapter might exit successfully on EOF without supporting 'cli'.
     let contains = |text: &str| {
         [&output.stdout, &output.stderr].iter().any(|bytes| {
@@ -166,18 +222,11 @@ async fn connect(
         return Ok(SetupStatus::SignedOut);
     }
     let _ = progress.try_send(SetupStatus::Working("Complete sign-in in your browser…"));
-    // Login output may contain a private URL. Never relay it to logs or the UI.
-    let status = timeout(
-        Duration::from_secs(300),
-        auth_command(provider, path, true)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status(),
-    )
-    .await
-    .map_err(|_| "Sign-in timed out. Try again.")?
-    .map_err(|_| "Could not start sign-in. Check the Provider in Settings.")?;
-    if !status.success() || !signed_in(provider, path).await? {
+    let login_result = timeout(Duration::from_secs(300), run_auth(provider, path, true))
+        .await
+        .map_err(|_| "Sign-in timed out. Try again.")?
+        .map_err(|_| "Could not start sign-in. Check the Provider in Settings.")?;
+    if !login_result.status.success() || !signed_in(provider, path).await? {
         return Err("Sign-in did not finish. Check your browser and try again.".into());
     }
     Ok(SetupStatus::Ready)

@@ -19,6 +19,8 @@ The [Codex ACP 2.14.1 release](https://github.com/agentclientprotocol/codex-acp/
 
 The Provider owns the browser flow and credentials. Use [Codex login and status](https://developers.openai.com/codex/cli/reference/) with the same CLI as chat, or [Claude Code auth login and status](https://code.claude.com/docs/en/cli-reference). Check first, launch login only on request and recheck after it finishes. Discard login output. Do not copy tokens or read credential files.
 
-An installed executable can still be signed out. Ready means the account check passed. It cannot guarantee model access or a successful Turn. Keep manual paths and existing chat available if an older adapter cannot report account status. Cancelling setup or changing paths discards pending results. Setup never blocks Vault selection or recovery.
+An installed executable can still be signed out. Ready means the account check passed. It cannot guarantee model access or a successful Turn. Keep manual paths and existing chat available if an older adapter cannot report account status. Setup never blocks Vault selection or recovery.
+
+On macOS each account check and sign-in runs in its own process group. Cancelling setup, changing the Provider path or reaching the timeout stops the group, including the login CLI started by an external adapter. ThoughtTree discards pending results.
 
 [Issue #11](https://github.com/davidchris/thoughttree/issues/11) needs a migration that preserves terminal-free setup before the bundled adapter can be removed. This decision does not remove it. App signing, notarization and updates have separate release requirements in [#39](https://github.com/davidchris/thoughttree/issues/39).
