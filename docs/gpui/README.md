@@ -48,8 +48,12 @@ After a release build, `scripts/build-dmg.sh` packages the bundle as the release
 ## Provider setup
 
 Use Settings to select the notes directory, default provider, executable paths, models, and reasoning effort.
-Providers require their own installed and authenticated command-line tools.
-Claude also requires the bundled ACP sidecar:
+Welcome and Settings offer **Install**, **Sign in** and **Check** on macOS. Existing Provider paths still work.
+Installation runs in the desktop service and stores verified downloads under
+`~/Library/Application Support/ThoughtTree/adapters/`. See [ADR 0011](../adr/0011-provider-setup.md)
+for the version pins, discovery order and the sign-in boundary. You can skip connection and choose a Vault immediately.
+
+Claude Code still requires the bundled ACP adapter. For a development build, run
 
 ```sh
 bun run build:sidecar
@@ -59,8 +63,13 @@ scripts/build-gpui.sh --debug --no-build
 `bun run build:sidecar` writes `binaries/claude-agent-acp-<target triple>`.
 The bundle script copies the current architecture's sidecar when it exists.
 On macOS, a debug `cargo run` also finds it there. Release builds use only the sidecar next to the executable.
-It does not download, authenticate, or configure a provider.
-Codex uses its configured ACP adapter directly.
+Building the bundle does not download or sign in to a Provider. Codex uses its discovered ACP adapter directly.
+
+## Update checks
+
+**Settings → Check for updates** queries GitHub Releases only on request. The app checks the tag and compatible DMG names, then opens the release page on request. No downloaded executable runs from this check.
+
+For [#66](https://github.com/davidchris/thoughttree/issues/66), prefer [Sparkle 2](https://sparkle-project.org/documentation/) for verified installation and relaunch. Extending the GitHub check into an installer would require maintaining replacement, rollback and signature verification ourselves. A release must embed the update public key and use a signed appcast before the first upgrade test. Keep private keys in the trusted release environment. Respect the existing close checks for edits, pending saves and active Turns. Verify the upgrade with two published builds and test rejection of an invalid signature.
 
 ## Isolated comparison fixture
 

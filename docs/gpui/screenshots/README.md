@@ -160,3 +160,17 @@ The image already present on the separate “An attached image” card belongs t
 | ![User-confirmed native file drop](gpui-file-drop.png) | ![User-confirmed native image drop](gpui-image-drop.png) |
 
 Native tests separately cover drop coordinate transforms, multiple-file placement, attachment validation, editor routing, thumbnails, and removal controls.
+
+## Provider setup on macOS
+
+The [76-second walkthrough](gpui-provider-setup.mp4) shows the GPUI debug build on Apple silicon on 2026-12-13. Both 2880×1944 screenshots show the running app with a temporary home and no Vault selected.
+
+| Before installing | After installing |
+| --- | --- |
+| ![Welcome offers Codex and Claude Code](gpui-provider-welcome.png) | ![Both installed Providers prompt for sign-in](gpui-providers-installed.png) |
+
+1. Install both Providers, cancel Claude Code and retry. The real Codex CLI initially reported a missing folder because the test launcher set `CODEX_HOME` to a nonexistent directory. Creating that directory and choosing **Check** confirmed the account was signed out.
+2. At 0:30 a second profile uses the [offline adapter](../../../scripts/gpui-fixture-agent.py) with simulated sign-in. Choose a Vault, create a Project, generate a reply and deny the simulated network request. The saved Project contains the reply and the denial.
+3. At 1:09 **Check for updates** queries GitHub Releases. The app reports that it is up to date.
+
+The edit trims waiting time and adds captions. The capture excludes the separate macOS file dialogs. Real browser authentication, Intel hardware and automatic upgrades still need verification.

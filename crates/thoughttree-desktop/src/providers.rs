@@ -124,7 +124,7 @@ fn availability(provider: &AgentProvider, paths: &ProviderPaths) -> ProviderStat
             provider: provider.clone(),
             available: false,
             error_message: Some(
-                "claude-agent-acp sidecar not found (dev: run bun run build:sidecar)".into(),
+                "The Claude adapter is missing. Reinstall ThoughtTree from the DMG.".into(),
             ),
         };
     }

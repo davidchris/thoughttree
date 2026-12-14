@@ -98,6 +98,9 @@ def main():
     if "--version" in sys.argv:
         print("codex-acp deterministic fixture 1.0 (offline)")
         return
+    if sys.argv[1:] == ["cli", "login", "status"]:
+        print("Logged in using the offline fixture", file=sys.stderr)
+        return
     if "exec" in sys.argv:
         # Codex summaries use exec --ephemeral instead of ACP session/new.
         sys.stdin.read()

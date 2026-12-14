@@ -6,11 +6,12 @@ use std::{
 use gpui::{prelude::*, *};
 use gpui_component::input::{Input, InputEvent, InputState};
 use thoughttree_desktop::{
-    AgentProvider, Config, Desktop, ProjectEntry, ReasoningEffort, RecoveryEntry,
+    AgentProvider, Config, Desktop, ProjectEntry, ReasoningEffort, RecoveryEntry, SetupAction,
+    SetupStatus,
 };
 use thoughttree_gpui_model::{self as model, Position, Role};
 
-use crate::{theme, workspace::Workspace};
+use crate::{theme, updates::UpdateCheck, workspace::Workspace};
 
 #[derive(Clone)]
 pub(crate) enum Modal {
@@ -61,6 +62,9 @@ pub(crate) struct DialogState {
     config_error: Option<String>,
     provider_scan: u64,
     providers_loading: bool,
+    accounts: BTreeMap<&'static str, SetupStatus>,
+    setup_jobs: BTreeMap<&'static str, Task<()>>,
+    updates: UpdateCheck,
 }
 
 /// Who committed the Vault a transition moves to.
@@ -150,7 +154,20 @@ impl DialogState {
             config_error: None,
             provider_scan: 0,
             providers_loading: false,
+            accounts: BTreeMap::new(),
+            setup_jobs: BTreeMap::new(),
+            updates: UpdateCheck::Idle,
         }
+    }
+
+    pub(crate) fn account_ready(&self, provider: &AgentProvider) -> bool {
+        self.accounts.get(provider.descriptor().id) == Some(&SetupStatus::Ready)
+    }
+
+    fn cancel_setup(&mut self, provider: &AgentProvider) {
+        let key = provider.descriptor().id;
+        self.setup_jobs.remove(key);
+        self.accounts.remove(key);
     }
 }
 
@@ -164,6 +181,7 @@ impl Workspace {
     /// Desktop reports every request exactly once, so a count per provider
     /// tracks every in-flight save.
     fn save_provider_path(&mut self, provider: AgentProvider, path: Option<String>) {
+        self.dialogs.cancel_setup(&provider);
         *self
             .dialogs
             .provider_paths_saving
@@ -329,6 +347,7 @@ impl Workspace {
             self.refresh_provider_statuses(cx);
             for provider in AgentProvider::ALL {
                 if config.provider_paths.get(provider) != previous.provider_paths.get(provider) {
+                    self.dialogs.cancel_setup(provider);
                     self.invalidate_models(provider, cx);
                 }
             }
@@ -781,11 +800,182 @@ impl Workspace {
     }
 
     fn setup_dialog(&self, cx: &Context<Self>) -> AnyElement {
-        column().gap_4()
-            .child(div().text_color(theme::muted()).child("Choose the Vault where your Project files and context files live. ThoughtTree uses your existing Codex or Claude Code installation."))
-            .child(button("setup-vault", "Choose notes directory…", true, cx, |this, window, cx| this.choose_notes_directory(window, cx)))
-            .child(button("setup-recovery", "Recover a previous Project", false, cx, |this, window, cx| this.open_modal(Modal::Recovery, window, cx)))
+        column()
+            .gap_4()
+            .child(section("Connect an account"))
+            .child(hint(
+                "Choose one Provider to generate replies. You can also connect later in Settings.",
+            ))
+            .child(self.account_controls(cx))
+            .child(section("Choose a Vault"))
+            .child(hint("Pick a folder for your Projects and context files. In a new Project, double-click the Graph to write your first message."))
+            .child(button(
+                "setup-vault",
+                "Choose notes directory…",
+                true,
+                cx,
+                |this, window, cx| this.choose_notes_directory(window, cx),
+            ))
+            .child(button(
+                "setup-recovery",
+                "Recover a previous Project",
+                false,
+                cx,
+                |this, window, cx| this.open_modal(Modal::Recovery, window, cx),
+            ))
             .into_any_element()
+    }
+
+    fn account_controls(&self, cx: &Context<Self>) -> Div {
+        column()
+            .gap_2()
+            .child(self.account_row(AgentProvider::Codex, cx))
+            .child(self.account_row(AgentProvider::ClaudeCode, cx))
+    }
+
+    fn account_row(&self, provider: AgentProvider, cx: &Context<Self>) -> Div {
+        let id = provider.descriptor().id;
+        let installed = self
+            .providers
+            .iter()
+            .any(|p| p.provider == provider && p.available);
+        let default = self.desktop.config().default_provider == provider;
+        let status = self.dialogs.accounts.get(id);
+        let ready = installed && self.dialogs.account_ready(&provider);
+        let description = match status {
+            Some(SetupStatus::Working(message)) => message,
+            Some(SetupStatus::Failed(error)) => error.as_str(),
+            _ if !installed => match provider {
+                AgentProvider::Codex => "Install for this Mac · About 150 MB",
+                AgentProvider::ClaudeCode => "Install for this Mac · About 400 MB",
+            },
+            Some(SetupStatus::SignedOut) => "Sign in to continue",
+            Some(SetupStatus::Ready) => "Ready",
+            None => "Installed · Sign in or check your existing account",
+        };
+        let color = match status {
+            Some(SetupStatus::Failed(_)) => theme::danger(),
+            _ if ready => theme::accent(),
+            _ => theme::muted(),
+        };
+        let mut row = div()
+            .flex()
+            .gap_3()
+            .items_center()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(theme::border())
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_1()
+                    .child(
+                        div()
+                            .flex()
+                            .gap_1()
+                            .items_center()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(provider.display_name())
+                            .when(default, |d| d.child(hint("· Default"))),
+                    )
+                    .child(hint(description).text_color(color)),
+            );
+        if self.dialogs.setup_jobs.contains_key(id) {
+            return row.child(button(
+                &format!("setup-cancel-{id}"),
+                "Cancel",
+                false,
+                cx,
+                move |this, _, cx| {
+                    this.dialogs.cancel_setup(&provider);
+                    this.refresh_provider_statuses(cx);
+                    cx.notify();
+                },
+            ));
+        }
+        let enabled = !self.dialogs.provider_paths_saving.contains_key(id);
+        if installed {
+            let check = provider.clone();
+            row = row.child(button_enabled(
+                &format!("setup-check-{id}"),
+                "Check",
+                false,
+                enabled,
+                cx,
+                move |this, _, cx| this.start_setup(check.clone(), SetupAction::Check, cx),
+            ));
+        }
+        if ready && default {
+            return row;
+        }
+        let label = if ready {
+            "Use as default"
+        } else if installed {
+            "Sign in"
+        } else {
+            "Install"
+        };
+        row.child(button_enabled(
+            &format!("setup-connect-{id}"),
+            label,
+            default,
+            enabled,
+            cx,
+            move |this, _, cx| {
+                if ready {
+                    this.enqueue_config(ConfigWrite::Provider(provider.clone()), cx);
+                } else {
+                    let action = if installed {
+                        SetupAction::SignIn
+                    } else {
+                        SetupAction::Install
+                    };
+                    this.start_setup(provider.clone(), action, cx);
+                }
+            },
+        ))
+    }
+
+    fn start_setup(
+        &mut self,
+        provider: AgentProvider,
+        action: SetupAction,
+        cx: &mut Context<Self>,
+    ) {
+        let id = provider.descriptor().id;
+        if self.dialogs.setup_jobs.contains_key(id) {
+            return;
+        }
+        let job = self.desktop.setup_provider(provider.clone(), action);
+        self.dialogs
+            .accounts
+            .insert(id, SetupStatus::Working("Starting…"));
+        let task = cx.spawn(async move |this, cx| loop {
+            let status = job.next().await;
+            let finished = !matches!(status, SetupStatus::Working(_));
+            let update = this.update(cx, |this, cx| {
+                this.dialogs.accounts.insert(id, status);
+                if finished {
+                    this.finish_setup(&provider, cx);
+                }
+                cx.notify();
+            });
+            if update.is_err() || finished {
+                break;
+            }
+        });
+        self.dialogs.setup_jobs.insert(id, task);
+        cx.notify();
+    }
+
+    fn finish_setup(&mut self, provider: &AgentProvider, cx: &mut Context<Self>) {
+        self.dialogs.setup_jobs.remove(provider.descriptor().id);
+        self.refresh_provider_statuses(cx);
+        if self.dialogs.account_ready(provider) {
+            self.invalidate_models(provider, cx);
+        }
     }
 
     pub(crate) fn choose_notes_directory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1026,6 +1216,7 @@ impl Workspace {
             ));
         }
         body = body.child(providers)
+            .child(self.account_controls(cx))
             .child(section("Model and reasoning effort"))
             .child(div().flex().gap_2()
                 .child(button("scope-global", "Global defaults", self.dialogs.scope == Scope::Global, cx,
@@ -1040,7 +1231,59 @@ impl Workspace {
         for provider in AgentProvider::ALL {
             body = body.child(self.provider_path_row(provider, cx));
         }
-        body.into_any_element()
+        body.child(self.update_controls(cx)).into_any_element()
+    }
+
+    fn update_controls(&self, cx: &Context<Self>) -> Div {
+        let status = &self.dialogs.updates;
+        let message = match status {
+            UpdateCheck::Idle => format!("ThoughtTree {}", env!("CARGO_PKG_VERSION")),
+            UpdateCheck::Checking => "Checking GitHub…".into(),
+            UpdateCheck::Current => "ThoughtTree is up to date.".into(),
+            UpdateCheck::Available(version) => format!("ThoughtTree {version} is available."),
+            UpdateCheck::Failed(error) => (*error).into(),
+        };
+        div()
+            .flex()
+            .gap_3()
+            .items_center()
+            .child(hint(&message).flex_1())
+            .when_some(
+                match status {
+                    UpdateCheck::Available(version) => Some(format!(
+                        "https://github.com/davidchris/thoughttree/releases/tag/v{version}"
+                    )),
+                    _ => None,
+                },
+                |row, url| {
+                    row.child(button(
+                        "open-release",
+                        "View release",
+                        true,
+                        cx,
+                        move |_, _, cx| cx.open_url(&url),
+                    ))
+                },
+            )
+            .child(button_enabled(
+                "check-updates",
+                "Check for updates",
+                false,
+                !matches!(status, UpdateCheck::Checking),
+                cx,
+                |this, _, cx| {
+                    this.dialogs.updates = UpdateCheck::Checking;
+                    cx.notify();
+                    cx.spawn(async move |this, cx| {
+                        let result = smol::unblock(UpdateCheck::check).await;
+                        let _ = this.update(cx, |this, cx| {
+                            this.dialogs.updates = result;
+                            cx.notify();
+                        });
+                    })
+                    .detach();
+                },
+            ))
     }
 
     fn provider_preferences(&self, provider: &AgentProvider, cx: &Context<Self>) -> AnyElement {

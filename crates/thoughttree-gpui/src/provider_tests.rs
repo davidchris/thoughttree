@@ -73,6 +73,102 @@ fn finish_fixture_turn(
 }
 
 #[gpui::test]
+async fn welcome_checks_an_existing_account_and_generates_without_changing_paths(
+    cx: &mut TestAppContext,
+) {
+    let (directory, workspace, cx, native_events) = workspace(cx);
+    let events = replace_desktop(directory.path(), &workspace, cx);
+    let original = configured_path(&workspace, cx, AgentProvider::Codex);
+    cx.executor().allow_parking();
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.open_modal(Modal::Setup, window, cx);
+        });
+    });
+    click(cx, "setup-connect-codex");
+    cx.condition(&workspace, |this, _| {
+        this.dialogs.account_ready(&AgentProvider::Codex)
+    })
+    .await;
+    assert!(cx.debug_bounds("setup-vault").is_some());
+    assert!(cx.debug_bounds("setup-recovery").is_some());
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| this.open_modal(Modal::Settings, window, cx))
+    });
+    cx.condition(&workspace, |this, _| !this.provider_scan_is_busy())
+        .await;
+    click(cx, "setup-check-codex");
+    cx.condition(&workspace, |this, _| {
+        this.dialogs.account_ready(&AgentProvider::Codex)
+    })
+    .await;
+    assert_eq!(
+        configured_path(&workspace, cx, AgentProvider::Codex),
+        original
+    );
+    click(cx, "dialog-close");
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.editor.project.graph.nodes["question"].content = "fixture:nopermission".into();
+            this.preview("question".into(), false, window, cx);
+        });
+    });
+    click(cx, "generate-panel");
+    let reply = finish_fixture_turn(&workspace, cx, &events, &native_events);
+    assert!(reply.contains("Ordered chunks"), "{reply}");
+}
+
+#[gpui::test]
+async fn cancelling_an_account_check_allows_retry_without_using_a_different_cli(
+    cx: &mut TestAppContext,
+) {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let (directory, workspace, cx, _events) = workspace(cx);
+    let path = directory.path().join("custom-adapter");
+    fs::write(&path, "#!/bin/sh\nexec /usr/bin/tail -f /dev/null\n").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    let config = directory.path().join("isolated");
+    fs::create_dir(&config).unwrap();
+    fs::write(
+        config.join("config.json"),
+        serde_json::json!({"provider_paths":{"codex":path}}).to_string(),
+    )
+    .unwrap();
+    let (desktop, _) = Desktop::open(config).unwrap();
+    cx.executor().allow_parking();
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.desktop = desktop;
+            this.open_modal(Modal::Setup, window, cx);
+            this.ensure_models(cx);
+            assert!(this.notice.is_none(), "Welcome must not require a Vault");
+            assert!(this.discovering_models.is_empty());
+        });
+    });
+    click(cx, "setup-check-codex");
+    click(cx, "setup-cancel-codex");
+    cx.condition(&workspace, |this, _| !this.provider_scan_is_busy())
+        .await;
+    assert!(!workspace.read_with(cx, |this, _| this
+        .dialogs
+        .account_ready(&AgentProvider::Codex)));
+    fs::write(
+        &path,
+        "#!/bin/sh\ntest \"$*\" = 'cli login status' || exit 2\necho 'Logged in using fixture' | tee \"$0.checked\"\n",
+    )
+    .unwrap();
+    click(cx, "setup-check-codex");
+    cx.condition(&workspace, |this, _| {
+        this.dialogs.account_ready(&AgentProvider::Codex)
+    })
+    .await;
+    assert!(
+        path.with_extension("checked").exists(),
+        "Ready must come from the selected adapter"
+    );
+}
+
+#[gpui::test]
 async fn unavailable_provider_stays_disabled_for_keyboard_and_exposes_its_discovery_error(
     cx: &mut TestAppContext,
 ) {

@@ -91,6 +91,13 @@ pub fn candidate_paths(
     candidates
 }
 
+/// Per-user installation directory. User-selected and external installs win.
+#[cfg(target_os = "macos")]
+pub fn managed_provider_directory(home: &Path, provider: &AgentProvider) -> PathBuf {
+    home.join("Library/Application Support/ThoughtTree/adapters")
+        .join(provider.descriptor().id)
+}
+
 /// Find a provider's executable: first candidate path that exists.
 /// Security: the executable is found only in known installation paths, never
 /// through a PATH/`which` lookup. The child still inherits a PATH; see
@@ -115,15 +122,21 @@ pub fn find_provider_executable(
         &[],
     )
     .into_iter()
-    .find(|path| path.exists())
+    .find(|path| path.is_file())
     .or_else(|| {
         // nvm-managed npm globals: iterate known Node versions (no globbing).
         // Listing the versions dir costs a read_dir, so only scan it after
         // every other candidate missed.
-        nvm_node_dirs(&home?)
+        nvm_node_dirs(home.as_deref()?)
             .into_iter()
             .map(|dir| dir.join("bin").join(descriptor.executable_name))
-            .find(|path| path.exists())
+            .find(|path| path.is_file())
+    });
+    #[cfg(target_os = "macos")]
+    let found = found.or_else(|| {
+        let path =
+            managed_provider_directory(home.as_deref()?, provider).join(descriptor.executable_name);
+        path.is_file().then_some(path)
     });
     match &found {
         Some(path) => {
@@ -277,7 +290,7 @@ fn adapter_command_with_path(path: &Path, inherited_path: Option<&std::ffi::OsSt
 
 /// The adapter's bundled CLI can lag behind the user's installed model catalog.
 /// Only look alongside the resolved adapter, never in the Vault or on PATH.
-fn sibling_codex(adapter: &Path) -> Option<PathBuf> {
+pub fn sibling_codex(adapter: &Path) -> Option<PathBuf> {
     let cli = adapter.parent()?.join("codex");
     if !cli.is_absolute() || !cli.is_file() {
         return None;
