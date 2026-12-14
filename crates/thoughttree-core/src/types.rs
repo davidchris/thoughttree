@@ -48,8 +48,7 @@ const CLAUDE_CODE_DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
         ".npm-global/bin/claude",
     ],
     env_override: Some("CLAUDE_CODE_EXECUTABLE"),
-    install_hint:
-        "Install via: brew install --cask claude-code\nOr: npm install -g @anthropic-ai/claude-code",
+    install_hint: "In Settings, choose Install next to Claude Code, then Sign in.",
     version_pattern: "claude",
     requires_sidecar: true,
     models_via_acp: true,
@@ -63,7 +62,7 @@ const CODEX_DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     known_paths: &["/opt/homebrew/bin/codex-acp", "/usr/local/bin/codex-acp"],
     home_relative_paths: &[".bun/bin/codex-acp", ".npm-global/bin/codex-acp"],
     env_override: None,
-    install_hint: "Install adapter: npm install -g @agentclientprotocol/codex-acp — then login: npm install -g @openai/codex && codex login",
+    install_hint: "In Settings, choose Install next to Codex, then Sign in.",
     version_pattern: "codex",
     requires_sidecar: false,
     models_via_acp: true,
@@ -282,9 +281,11 @@ mod tests {
             .next()
             .unwrap();
 
-        // @zed-industries/codex-acp is deprecated; successor package
-        assert!(first_line.contains("@agentclientprotocol/codex-acp"));
-        assert!(first_line.contains("codex login"));
+        // The release now exposes both actions without a global CLI install.
+        assert!(first_line.contains("Settings"));
+        assert!(first_line.contains("Install next to Codex"));
+        assert!(first_line.contains("Sign in"));
+        assert!(!first_line.contains("npm"));
     }
 
     #[test]

@@ -11,6 +11,7 @@ mod panel;
 mod persistence;
 mod rich_text;
 mod theme;
+mod updates;
 mod viewport;
 mod workspace;
 

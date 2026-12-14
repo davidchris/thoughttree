@@ -12,6 +12,7 @@ mod files;
 mod imports;
 mod projects;
 mod providers;
+mod setup;
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -30,6 +31,7 @@ pub use config::Config;
 pub use events::DesktopEvent;
 pub use files::VaultFileStatus;
 pub use imports::{read_kagi_export, ImportError, KAGI_EXPORT_MAX_BYTES};
+pub use setup::{SetupAction, SetupJob, SetupStatus};
 pub use thoughttree_core::{
     events::{PermissionRequestEvent, StreamChunkEvent, TurnProvenanceEvent},
     types::{

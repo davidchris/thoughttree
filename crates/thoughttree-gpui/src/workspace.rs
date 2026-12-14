@@ -812,7 +812,9 @@ impl Workspace {
     }
 
     pub(crate) fn ensure_models(&mut self, cx: &mut Context<Self>) {
-        if !self.models.contains_key(self.provider.descriptor().id) {
+        if self.desktop.config().notes_directory.is_some()
+            && !self.models.contains_key(self.provider.descriptor().id)
+        {
             self.refresh_models(self.provider.clone(), cx);
         }
     }

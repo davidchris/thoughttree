@@ -5,12 +5,14 @@ set -euo pipefail
 GPUI_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GPUI_PROFILE=release
 GPUI_BUILD=true
+GPUI_UNIVERSAL=false
 for argument in "$@"; do
     case "$argument" in
         --debug) GPUI_PROFILE=debug ;;
         --no-build) GPUI_BUILD=false ;;
+        --universal) GPUI_UNIVERSAL=true ;;
         --help|-h)
-            echo "Usage: scripts/build-gpui.sh [--debug] [--no-build]"
+            echo "Usage: scripts/build-gpui.sh [--debug] [--no-build] [--universal]"
             echo "--no-build packages an existing executable in the selected profile."
             exit 0 ;;
         *) echo "Unknown option: $argument" >&2; exit 2 ;;
@@ -20,12 +22,19 @@ done
 cd "$GPUI_ROOT"
 GPUI_TARGET="${CARGO_TARGET_DIR:-$GPUI_ROOT/target}"
 if [[ "$GPUI_TARGET" != /* ]]; then GPUI_TARGET="$GPUI_ROOT/$GPUI_TARGET"; fi
+GPUI_HOST="$(rustc -vV | sed -n 's/^host: //p')"
+if $GPUI_UNIVERSAL; then
+    case "$GPUI_HOST" in
+        aarch64-apple-darwin) GPUI_OTHER=x86_64-apple-darwin ;;
+        x86_64-apple-darwin) GPUI_OTHER=aarch64-apple-darwin ;;
+        *) echo "Universal builds require a Mac." >&2; exit 1 ;;
+    esac
+fi
 if $GPUI_BUILD; then
-    if [[ "$GPUI_PROFILE" == release ]]; then
-        cargo build --locked -p thoughttree-gpui --release
-    else
-        cargo build --locked -p thoughttree-gpui
-    fi
+    build=(cargo build --locked -p thoughttree-gpui)
+    if [[ "$GPUI_PROFILE" == release ]]; then build+=(--release); fi
+    "${build[@]}"
+    if $GPUI_UNIVERSAL; then "${build[@]}" --target "$GPUI_OTHER"; fi
 fi
 GPUI_BINARY="$GPUI_TARGET/$GPUI_PROFILE/thoughttree-gpui"
 if [[ ! -x "$GPUI_BINARY" ]]; then
@@ -33,7 +42,6 @@ if [[ ! -x "$GPUI_BINARY" ]]; then
     exit 1
 fi
 
-GPUI_HOST="$(rustc -vV | sed -n 's/^host: //p')"
 GPUI_SIDECAR="$GPUI_ROOT/binaries/claude-agent-acp-$GPUI_HOST"
 if [[ "$(uname -s)" != Darwin ]]; then
     if [[ -x "$GPUI_SIDECAR" ]]; then
@@ -45,12 +53,19 @@ fi
 
 GPUI_BUNDLE="$GPUI_TARGET/$GPUI_PROFILE/bundle/ThoughtTree.app"
 mkdir -p "$GPUI_BUNDLE/Contents/MacOS" "$GPUI_BUNDLE/Contents/Resources"
-cp "$GPUI_BINARY" "$GPUI_BUNDLE/Contents/MacOS/thoughttree-gpui"
 cp "$GPUI_ROOT/crates/thoughttree-gpui/resources/icon.icns" "$GPUI_BUNDLE/Contents/Resources/icon.icns"
-if [[ -x "$GPUI_SIDECAR" ]]; then
-    cp "$GPUI_SIDECAR" "$GPUI_BUNDLE/Contents/MacOS/claude-agent-acp"
+if $GPUI_UNIVERSAL; then
+    lipo -create "$GPUI_BINARY" "$GPUI_TARGET/$GPUI_OTHER/$GPUI_PROFILE/thoughttree-gpui" \
+        -output "$GPUI_BUNDLE/Contents/MacOS/thoughttree-gpui"
+    lipo -create "$GPUI_SIDECAR" "$GPUI_ROOT/binaries/claude-agent-acp-$GPUI_OTHER" \
+        -output "$GPUI_BUNDLE/Contents/MacOS/claude-agent-acp"
 else
-    echo "Claude sidecar absent. Run bun run build:sidecar, then package again to include it." >&2
+    cp "$GPUI_BINARY" "$GPUI_BUNDLE/Contents/MacOS/thoughttree-gpui"
+    if [[ -x "$GPUI_SIDECAR" ]]; then
+        cp "$GPUI_SIDECAR" "$GPUI_BUNDLE/Contents/MacOS/claude-agent-acp"
+    else
+        echo "Claude sidecar absent. Run bun run build:sidecar, then package again to include it." >&2
+    fi
 fi
 GPUI_VERSION="$(cargo metadata --format-version 1 --no-deps \
     | jq -er '.packages[] | select(.name == "thoughttree-gpui") | .version')"

@@ -12,47 +12,51 @@ Linear chat interfaces force sequential thinking. When doing R&D or exploring co
 
 ThoughtTree treats conversations as a directed acyclic graph (DAG) where each node is a conversation state you can branch from.
 
-## Prerequisites
+## Download and Install
 
-ThoughtTree supports macOS. Codex is the default provider. Claude Code is also available.
+For Apple silicon Macs. If your release lacks **Install** and **Sign in** (v0.7.3 and earlier), use the [manual Provider instructions](#manual-provider-setup) for step 2.
 
-For Codex, install Node.js and the ACP adapter:
+1. Download the [latest ThoughtTree DMG](https://github.com/davidchris/thoughttree/releases/latest), open it and drag **ThoughtTree** to **Applications**.
+2. Open **ThoughtTree**. In Welcome, choose **Install** next to Codex, then **Sign in** and finish in your browser. If you already have Codex, choose **Check**. You can also use Claude Code and choose **Use as default** when it’s ready.
+3. Click **Choose notes directory…** to select a folder for your Projects, then **New Project**. Double-click empty space in the Graph, type a question and choose **Generate**.
+
+**First launch on macOS.** The app currently has an ad-hoc signature and is not notarized. If macOS blocks a copy you downloaded from the official release, open **System Settings → Privacy & Security** and select **Open Anyway**.
+
+## Provider setup
+
+You can choose a folder or recover a Project before connecting an account. Open **Settings** whenever you want to install a Provider, check an account or retry sign-in. **Ready** means the Provider reports a signed-in account. Access to specific models depends on your account.
+
+ThoughtTree downloads tools only when you choose **Install**. These private installations live in `~/Library/Application Support/ThoughtTree/adapters/`. They require no global Node.js, npm or Homebrew installation. Already configured paths and existing installations take precedence. Sign-in is handled by each Provider.
+
+### Manual Provider setup
+
+For v0.7.3 or a separately managed Codex installation, install Node.js and run:
 
 ```bash
 npm install -g @agentclientprotocol/codex-acp@latest
-codex-acp login
+codex-acp cli login
 ```
 
-The adapter includes a Codex CLI and uses your Codex authentication.
-For model discovery and chat, ThoughtTree honors `CODEX_PATH` first, then uses an executable
+The adapter includes a Codex CLI. ThoughtTree honors `CODEX_PATH` first, then uses an executable
 `codex` next to `codex-acp`. Otherwise the adapter uses its bundled CLI.
 In Settings, **Refresh models** asks the adapter for your account’s models again and reports
-the count or an error. It does not update the CLI. If a model is missing, check which
-CLI the adapter uses. Older versions can return a shorter list.
+the count or an error. It does not update the CLI. Older versions can return a shorter list.
 See the [Codex model documentation](https://learn.chatgpt.com/docs/models) for model availability.
 
-For Claude Code, follow the [installation guide](https://code.claude.com/docs/en/overview), then run `claude` to authenticate.
+For Claude Code, follow the [installation guide](https://code.claude.com/docs/en/overview), then run `claude auth login`.
 
-Gemini is no longer an available provider. Saved Gemini messages remain readable.
+Gemini is no longer an available Provider. Saved Gemini messages remain readable.
 
-## Download and Install
+## Updates
 
-On an Apple silicon Mac, quit ThoughtTree and run this from the repository with [just](https://just.systems/) and an authenticated [GitHub CLI](https://cli.github.com/).
+In **Settings**, choose **Check for updates** to check GitHub for a newer release compatible with your Mac. **View release** opens the download page. Quit ThoughtTree before replacing the app in Applications. The app does not yet install updates automatically.
 
-```bash
-just install
-```
+### Optional command-line installation
 
-This downloads the latest GitHub release, checks the DMG's SHA-256 digest and the app signature, and installs or replaces `/Applications/ThoughtTree.app`. Run the same command to update.
+On an Apple silicon Mac, quit ThoughtTree and run `just install` from the repository with [just](https://just.systems/) and an authenticated [GitHub CLI](https://cli.github.com/).
+This checks the latest DMG's SHA-256 digest and the app signature, then installs or replaces `/Applications/ThoughtTree.app`. Run the same command to update.
 
-To install manually, download `ThoughtTree_<version>_aarch64.dmg` from [GitHub Releases](https://github.com/davidchris/thoughttree/releases/latest).
-
-1. Open the `.dmg` file.
-2. Drag **ThoughtTree** onto the **Applications** link.
-
-Open ThoughtTree. The app has an ad-hoc signature and is not notarized. If macOS blocks the first launch, open **System Settings > Privacy & Security** and select **Open Anyway**.
-
-From v0.7.0, the release contains the native GPUI app. It replaces the Tauri app on macOS and keeps your settings and recent Projects.
+From v0.7.0 the native GPUI app replaces Tauri on macOS and keeps your settings and recent Projects.
 v0.6.0 is the final release for Linux and Windows. It gets no further fixes.
 
 ## Build from Source
@@ -106,6 +110,20 @@ Package the release bundle as the release DMG:
 
 The DMG is `target/release/bundle/ThoughtTree_<version>_aarch64.dmg`.
 It contains `ThoughtTree.app` and a link to `/Applications`.
+
+### Optional universal Mac build
+
+On Apple silicon, install the Intel Rust target with `rustup target add x86_64-apple-darwin`. On Intel, add `aarch64-apple-darwin` instead. Build both architectures before packaging.
+
+```bash
+bun run build:sidecar all-macos
+./scripts/build-gpui.sh --universal
+./scripts/build-dmg.sh
+```
+
+The resulting DMG ends in `_universal.dmg`. For a local smoke test, run `./scripts/build-gpui.sh --debug --universal` followed by `./test/universal.sh`. This checks both architecture slices, the local signature and the adapter version on the host. Test the app on both kinds of Mac before changing the release workflow.
+
+The draft [Homebrew cask](Casks/thoughttree.rb) targets the published Apple silicon DMG. It has no public tap yet. To prepare a new version, update the version and SHA-256 from the release, verify the downloaded DMG and audit the cask in the tap. When a universal DMG ships, change the filename and remove the arm64 restriction together.
 
 ### Release
 
