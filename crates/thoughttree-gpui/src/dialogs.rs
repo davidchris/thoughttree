@@ -654,7 +654,10 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let previous_modal = self.modal.clone();
+        let previous_modal = self
+            .modal
+            .clone()
+            .filter(|modal| !matches!(modal, Modal::ContextMenu { .. }));
         let dirty = self.editor.is_dirty();
         let content = if dirty {
             match self.editor.project.to_json() {
@@ -1776,10 +1779,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let focus = self.focus.clone();
-        let menu = PopupMenu::build(window, cx, |menu, _, _| {
-            items
-                .into_iter()
-                .fold(menu.action_context(focus), PopupMenu::item)
+        let menu = PopupMenu::build(window, cx, |menu, window, _| {
+            // The border is outside the scrolled items.
+            let menu = menu
+                .action_context(focus)
+                .scrollable(true)
+                .max_h(window.viewport_size().height - px(2.));
+            items.into_iter().fold(menu, PopupMenu::item)
         });
         // The menu dismisses itself after an item, on Escape and on an outside
         // click. By then its item may have opened another modal.
@@ -2114,6 +2120,7 @@ mod tests {
         });
         cx.update(|window, cx| {
             workspace.update(cx, |this, cx| {
+                this.open_edge_menu("edge".into(), gpui::Point::default(), window, cx);
                 this.change_notes_directory("invalid-relative-path".into(), window, cx)
             })
         });
@@ -2122,6 +2129,8 @@ mod tests {
         })
         .await;
         workspace.read_with(cx, |this, _| {
+            // A menu does not come back: it lost the keyboard to the switch.
+            assert!(this.modal.is_none());
             assert!(this.editor.is_dirty());
             assert!(this
                 .notice

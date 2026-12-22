@@ -1307,6 +1307,20 @@ fn right_click_opens_the_context_menu_at_the_cursor_without_an_overlay(cx: &mut 
     let (_directory, workspace, cx, _events) = workspace(cx);
     cx.simulate_resize(size(px(1440.), px(940.)));
     cx.run_until_parked();
+    // A card ends before its right edge, as it does for left clicks.
+    let beside = graph_point(
+        &workspace,
+        cx,
+        Position {
+            x: crate::viewport::NODE_WIDTH,
+            y: 240.,
+        },
+    );
+    cx.simulate_mouse_down(beside, MouseButton::Right, Modifiers::default());
+    assert!(cx.debug_bounds("context-new").is_some());
+    assert!(cx.debug_bounds("context-reply").is_none());
+    cx.simulate_keystrokes("escape");
+
     let node = graph_point(&workspace, cx, Position { x: 40., y: 240. });
     cx.simulate_mouse_down(node, MouseButton::Right, Modifiers::default());
     let menu = cx.debug_bounds("context-menu").unwrap();
@@ -1347,7 +1361,7 @@ fn right_click_opens_the_context_menu_at_the_cursor_without_an_overlay(cx: &mut 
 
 #[gpui::test]
 fn context_menu_stays_on_screen_at_the_bottom_right_window_edge(cx: &mut TestAppContext) {
-    let (_directory, _workspace, cx, _events) = workspace(cx);
+    let (_directory, workspace, cx, _events) = workspace(cx);
     cx.simulate_resize(size(px(1440.), px(940.)));
     cx.run_until_parked();
     let corner = point(px(1436.), px(936.));
@@ -1358,6 +1372,19 @@ fn context_menu_stays_on_screen_at_the_bottom_right_window_edge(cx: &mut TestApp
     // It flips to the cursor instead of leaving an item under it.
     assert!((menu.right() - corner.x).abs() <= px(1.));
     assert!((menu.bottom() - corner.y).abs() <= px(1.));
+    cx.simulate_keystrokes("escape");
+
+    // In a window shorter than the menu, the last item is a scroll away.
+    cx.simulate_resize(size(px(1440.), px(210.)));
+    cx.run_until_parked();
+    let node = graph_point(&workspace, cx, Position { x: 40., y: 40. });
+    cx.simulate_mouse_down(node, MouseButton::Right, Modifiers::default());
+    let menu = cx.debug_bounds("context-menu").unwrap();
+    assert!(menu.top() >= px(0.) && menu.bottom() <= px(210.));
+    cx.simulate_keystrokes("up");
+    cx.run_until_parked();
+    let delete = cx.debug_bounds("context-delete").unwrap();
+    assert!(delete.bottom() <= menu.bottom());
 }
 
 #[gpui::test]
@@ -1391,9 +1418,16 @@ fn context_menu_takes_arrow_keys_and_gives_focus_back(cx: &mut TestAppContext) {
     let (_directory, workspace, cx, events) = workspace(cx);
     cx.simulate_resize(size(px(1440.), px(940.)));
     cx.run_until_parked();
+    // The open Panel has controls that Tab could otherwise reach.
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.preview("answer".into(), false, window, cx)
+        })
+    });
+    cx.run_until_parked();
     let blank = graph_point(&workspace, cx, Position { x: 500., y: 400. });
     cx.simulate_mouse_down(blank, MouseButton::Right, Modifiers::default());
-    cx.simulate_keystrokes("down enter");
+    cx.simulate_keystrokes("tab shift-tab tab down enter");
     let state = read_state(&workspace, cx);
     assert!(state.modal.is_none());
     assert_eq!(state.editor.project.graph.nodes.len(), 4);

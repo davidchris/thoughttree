@@ -335,9 +335,9 @@ impl GraphCanvas {
             .iter()
             .rfind(|(_, p)| {
                 point.x >= p.x
-                    && point.x <= p.x + NODE_WIDTH
+                    && point.x < p.x + NODE_WIDTH
                     && point.y >= p.y
-                    && point.y <= p.y + NODE_HEIGHT
+                    && point.y < p.y + NODE_HEIGHT
             })
             .map(|(n, _)| n.id.clone())
     }
@@ -350,10 +350,13 @@ impl GraphCanvas {
         let local = self.local(at);
         let position = self.viewport.graph(local);
         let node = self.node_at(position);
-        match self.edge_at(local).filter(|_| node.is_none()) {
-            Some(edge) => cx.emit(GraphEvent::EdgeContext(edge, at)),
-            None => cx.emit(GraphEvent::Context(node, position, at)),
+        if node.is_none() {
+            if let Some(edge) = self.edge_at(local) {
+                cx.emit(GraphEvent::EdgeContext(edge, at));
+                return;
+            }
         }
+        cx.emit(GraphEvent::Context(node, position, at));
     }
 
     fn edge_at(&self, point: Position) -> Option<String> {

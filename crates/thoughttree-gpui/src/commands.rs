@@ -381,6 +381,9 @@ impl Workspace {
                 self.focus.focus(window, cx);
                 cx.stop_propagation();
                 cx.notify();
+            } else if key == "tab" && matches!(self.modal, Some(Modal::ContextMenu { .. })) {
+                // Tab would move focus to a control behind the menu.
+                cx.stop_propagation();
             }
             return;
         }
