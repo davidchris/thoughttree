@@ -54,6 +54,11 @@ The native capture shows inline math on its text line, centered display math, re
 | --- | --- |
 | ![Tauri rich answer](tauri-rich-answer.jpg) | ![Native GPUI rich answer](gpui-rich-answer.png) |
 
+The selection capture is an offscreen render of the native rich-answer view with sample text, not of the running application.
+It shows a mouse selection (top) and Select All (bottom), with the former library color on the left and the accent tint on the right.
+
+![Text selection before and after the accent tint](gpui-selection.png)
+
 Expand Provenance and the Read activity, then scroll the panel.
 Both captures show indexed references, a partial-evidence warning, a missing citation, and the expanded Read detail.
 
