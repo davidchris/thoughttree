@@ -27,7 +27,8 @@ const CLICK_SLOP: f64 = 4.;
 pub enum GraphEvent {
     Select(Vec<String>),
     SelectEdge(String),
-    EdgeContext(String),
+    /// The edge and the window position that was right-clicked.
+    EdgeContext(String, Point<Pixels>),
     Preview(String, bool),
     TogglePreview(String),
     Move(BTreeMap<String, Position>),
@@ -35,7 +36,8 @@ pub enum GraphEvent {
     New(Position, Option<String>),
     Generate(String),
     Reply(String),
-    Context(Option<String>, Position),
+    /// The node, if any, and the Graph and window positions that were right-clicked.
+    Context(Option<String>, Position, Point<Pixels>),
     DropFiles(Vec<std::path::PathBuf>, Position),
     DropImages(Vec<std::path::PathBuf>, String),
 }
@@ -327,6 +329,36 @@ impl GraphCanvas {
         cx.notify();
     }
 
+    /// The topmost node at a Graph position. Later nodes paint over earlier ones.
+    fn node_at(&self, point: Position) -> Option<String> {
+        self.nodes
+            .iter()
+            .rfind(|(_, p)| {
+                point.x >= p.x
+                    && point.x < p.x + NODE_WIDTH
+                    && point.y >= p.y
+                    && point.y < p.y + NODE_HEIGHT
+            })
+            .map(|(n, _)| n.id.clone())
+    }
+
+    /// Asks for the context menu of whatever is at a window position.
+    pub(crate) fn context_at(&self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        if !self.bounds.get().contains(&at) {
+            return;
+        }
+        let local = self.local(at);
+        let position = self.viewport.graph(local);
+        let node = self.node_at(position);
+        if node.is_none() {
+            if let Some(edge) = self.edge_at(local) {
+                cx.emit(GraphEvent::EdgeContext(edge, at));
+                return;
+            }
+        }
+        cx.emit(GraphEvent::Context(node, position, at));
+    }
+
     fn edge_at(&self, point: Position) -> Option<String> {
         self.edges.iter().find_map(|edge| {
             let source = self.nodes.iter().find(|(n, _)| n.id == edge.source)?.1;
@@ -445,17 +477,7 @@ impl GraphCanvas {
                     return;
                 }
                 let local = self.viewport.graph(release);
-                let target = self
-                    .nodes
-                    .iter()
-                    .find(|(_, p)| {
-                        local.x >= p.x
-                            && local.x <= p.x + NODE_WIDTH
-                            && local.y >= p.y
-                            && local.y <= p.y + NODE_HEIGHT
-                    })
-                    .map(|(n, _)| n.id.clone());
-                if let Some(target) = target {
+                if let Some(target) = self.node_at(local) {
                     cx.emit(GraphEvent::Connect(source, target));
                 } else {
                     cx.emit(GraphEvent::New(local, Some(source)));
@@ -509,7 +531,6 @@ impl GraphCanvas {
             title
         };
         let down_id = id.clone();
-        let context_id = id.clone();
         let source_id = id.clone();
         let action_id = id.clone();
         let preview_id = id.clone();
@@ -557,16 +578,6 @@ impl GraphCanvas {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, ev, _, cx| this.node_down(down_id.clone(), ev, cx)),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    cx.emit(GraphEvent::Context(
-                        Some(context_id.clone()),
-                        this.viewport.graph(this.local(ev.position)),
-                    ));
-                }),
             )
             .when(user, |element| {
                 element.on_drop(cx.listener(move |_, paths: &ExternalPaths, _, cx| {
@@ -892,14 +903,7 @@ impl Render for GraphCanvas {
             )
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(|this, ev: &MouseDownEvent, _, cx| {
-                    let local = this.local(ev.position);
-                    if let Some(id) = this.edge_at(local) {
-                        cx.emit(GraphEvent::EdgeContext(id));
-                    } else {
-                        cx.emit(GraphEvent::Context(None, this.viewport.graph(local)));
-                    }
-                }),
+                cx.listener(|this, ev: &MouseDownEvent, _, cx| this.context_at(ev.position, cx)),
             )
             .on_mouse_move(cx.listener(|this, ev, _, cx| this.move_pointer(ev, cx)))
             .on_mouse_up(
