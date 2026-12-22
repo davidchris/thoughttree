@@ -133,6 +133,9 @@ impl Workspace {
                 this.reload_config(window, cx);
             }
         });
+        // Window actions only reach the Workspace while focus is inside it, so
+        // take focus back when a focused element, like a menu, goes away.
+        let focus_lost = cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx));
         let shortcuts = Self::register_shortcuts(window, cx);
         cx.spawn(async move |this, cx| {
             while let Ok(event) = events.recv().await {
@@ -214,6 +217,7 @@ impl Workspace {
                 input_sub,
                 palette_sub,
                 file_activation,
+                focus_lost,
                 shortcuts,
             ],
         };
@@ -311,7 +315,7 @@ impl Workspace {
                 self.focus.focus(window, cx);
                 self.refresh(cx);
             }
-            GraphEvent::EdgeContext(id) => self.open_modal(Modal::Edge { id }, window, cx),
+            GraphEvent::EdgeContext(id, at) => self.open_edge_menu(id, at, window, cx),
             GraphEvent::Preview(id, edit) => self.preview(id, edit, window, cx),
             GraphEvent::TogglePreview(id) => self.toggle_preview(id, window, cx),
             GraphEvent::Move(positions) => self.change(
@@ -359,8 +363,8 @@ impl Workspace {
             }
             GraphEvent::Generate(id) => self.generate_from(id, false, window, cx),
             GraphEvent::Reply(id) => self.reply(id, window, cx),
-            GraphEvent::Context(node, position) => {
-                self.open_modal(Modal::Context { node, position }, window, cx)
+            GraphEvent::Context(node, position, at) => {
+                self.open_graph_menu(node, position, at, window, cx)
             }
             GraphEvent::DropFiles(paths, position) => self.add_files(paths, position, cx),
             GraphEvent::DropImages(paths, id) => self.attach_images_to(id, paths, cx),
@@ -691,7 +695,13 @@ impl Workspace {
                 self.save_current(cx);
                 self.schedule_summaries(cx);
             }
-            DesktopEvent::PermissionRequest(event) => self.permissions.push_back(event),
+            DesktopEvent::PermissionRequest(event) => {
+                // The request covers the menu, but the menu would keep the keyboard.
+                if matches!(self.modal, Some(Modal::ContextMenu { .. })) {
+                    self.modal = None;
+                }
+                self.permissions.push_back(event)
+            }
             DesktopEvent::PermissionResponseFailed { error, .. } => self.notice = Some(error),
             DesktopEvent::SummaryFinished { node_id, result } => {
                 self.complete_summary(node_id, result, cx)

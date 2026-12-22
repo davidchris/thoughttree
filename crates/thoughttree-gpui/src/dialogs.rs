@@ -4,7 +4,10 @@ use std::{
 };
 
 use gpui::{prelude::*, *};
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::{
+    input::{Input, InputEvent, InputState},
+    menu::{PopupMenu, PopupMenuItem},
+};
 use thoughttree_desktop::{
     AgentProvider, Config, Desktop, ProjectEntry, ReasoningEffort, RecoveryEntry, SetupAction,
     SetupStatus,
@@ -21,12 +24,10 @@ pub(crate) enum Modal {
     Settings,
     Recovery,
     Conflict,
-    Edge {
-        id: String,
-    },
-    Context {
-        node: Option<String>,
-        position: Position,
+    /// The right-click menu, anchored at a window position.
+    ContextMenu {
+        menu: Entity<PopupMenu>,
+        at: Point<Pixels>,
     },
 }
 
@@ -424,14 +425,7 @@ impl Workspace {
             Modal::Conflict => {
                 self.dialogs.reset_conflict();
             }
-            Modal::Context { node: Some(id), .. } => {
-                self.selected_edge = None;
-                if !self.editor.selection.contains(id) {
-                    self.editor.selection.clear();
-                    self.editor.selection.insert(id.clone());
-                }
-                self.refresh(cx);
-            }
+            Modal::ContextMenu { menu, .. } => menu.focus_handle(cx).focus(window, cx),
             _ => {}
         }
         self.modal = Some(modal);
@@ -500,23 +494,7 @@ impl Workspace {
             Modal::Settings => ("Settings", self.settings_dialog(cx)),
             Modal::Recovery => ("Recovery snapshots", self.recovery_dialog(cx)),
             Modal::Conflict => ("Project changed on disk", self.conflict_dialog(cx)),
-            Modal::Edge { id } => {
-                let id = id.clone();
-                (
-                    "Edge actions",
-                    button(
-                        "edge-delete",
-                        "Delete edge",
-                        false,
-                        cx,
-                        move |this, _, cx| this.delete_context_edge(&id, cx),
-                    ),
-                )
-            }
-            Modal::Context { node, position } => (
-                "Graph actions",
-                self.context_dialog(node.as_deref(), *position, cx),
-            ),
+            Modal::ContextMenu { menu, at } => return Some(context_menu(menu.clone(), *at, cx)),
         };
         let setup = matches!(modal, Modal::Setup | Modal::ChangingVault);
         Some(
@@ -557,15 +535,6 @@ impl Workspace {
                         .shadow_lg()
                         .overflow_hidden()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                            if matches!(
-                                this.modal,
-                                Some(Modal::Context { .. } | Modal::Edge { .. })
-                            ) {
-                                this.modal = None;
-                                cx.notify();
-                            }
-                        }))
                         .child(
                             div()
                                 .flex()
@@ -656,7 +625,6 @@ impl Workspace {
             },
             cx,
         );
-        self.modal = None;
         self.selected_edge = None;
         cx.notify();
     }
@@ -1675,158 +1643,192 @@ impl Workspace {
         cx.notify();
     }
 
-    fn context_dialog(
-        &self,
-        node: Option<&str>,
+    pub(crate) fn open_edge_menu(
+        &mut self,
+        id: String,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let delete = menu_item("edge-delete", "Delete edge", cx, move |this, _, cx| {
+            this.delete_context_edge(&id, cx)
+        });
+        self.open_context_menu(vec![delete], at, window, cx);
+    }
+
+    pub(crate) fn open_graph_menu(
+        &mut self,
+        node: Option<String>,
         position: Position,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        let mut body = column().gap_2();
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut items = Vec::new();
         if let Some(id) = node {
-            let preview = id.to_owned();
+            self.selected_edge = None;
+            if !self.editor.selection.contains(&id) {
+                self.editor.selection.clear();
+                self.editor.selection.insert(id.clone());
+            }
+            self.refresh(cx);
+            items = self.node_menu_items(&id, cx);
+        }
+        items.extend([
+            menu_item(
+                "context-new",
+                "New user node here",
+                cx,
+                move |this, window, cx| this.create_user(position, Vec::new(), window, cx),
+            ),
+            menu_item(
+                "context-add-file",
+                "Add file…",
+                cx,
+                move |this, window, cx| this.pick_file(position, window, cx),
+            ),
+            menu_item(
+                "context-export",
+                "Export selection as Markdown…",
+                cx,
+                |this, window, cx| this.export(false, window, cx),
+            ),
+            menu_item(
+                "context-delete",
+                "Delete selected nodes",
+                cx,
+                |this, _, cx| this.delete_selected(cx),
+            ),
+        ]);
+        self.open_context_menu(items, at, window, cx);
+    }
+
+    fn node_menu_items(&self, id: &str, cx: &Context<Self>) -> Vec<PopupMenuItem> {
+        let mut items = Vec::new();
+        let Some(node) = self.editor.project.graph.nodes.get(id) else {
+            return items;
+        };
+        if let Some(file) = node.file_data() {
+            let path = file.path.clone();
+            let reload = id.to_owned();
+            items.push(menu_item(
+                "context-reload-file",
+                "Reload file",
+                cx,
+                move |this, _, cx| this.refresh_file(reload.clone(), cx),
+            ));
+            items.push(menu_item(
+                "context-copy-path",
+                "Copy path",
+                cx,
+                move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(path.clone())),
+            ));
+        }
+        let preview = id.to_owned();
+        items.push(menu_item(
+            "context-preview",
+            "Preview",
+            cx,
+            move |this, window, cx| this.preview(preview.clone(), false, window, cx),
+        ));
+        if node.role() == Role::User {
             let edit = id.to_owned();
             let generate = id.to_owned();
-            let reply = id.to_owned();
-            let descendants = id.to_owned();
-            if let Some(file) = self
-                .editor
-                .project
-                .graph
-                .nodes
-                .get(id)
-                .and_then(|node| node.file_data())
-            {
-                let path = file.path.clone();
-                let reload = id.to_owned();
-                body = body
-                    .child(button(
-                        "context-reload-file",
-                        "Reload file",
-                        false,
-                        cx,
-                        move |this, _, cx| {
-                            this.modal = None;
-                            this.refresh_file(reload.clone(), cx);
-                        },
-                    ))
-                    .child(button(
-                        "context-copy-path",
-                        "Copy path",
-                        false,
-                        cx,
-                        move |this, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(path.clone()));
-                            this.modal = None;
-                            cx.notify();
-                        },
-                    ));
-            }
-            body = body.child(button(
-                "context-preview",
-                "Preview",
-                false,
+            items.push(menu_item(
+                "context-edit",
+                "Edit",
                 cx,
-                move |this, window, cx| {
-                    this.modal = None;
-                    this.preview(preview.clone(), false, window, cx);
-                },
+                move |this, window, cx| this.preview(edit.clone(), true, window, cx),
             ));
-            if self
-                .editor
-                .project
-                .graph
-                .nodes
-                .get(id)
-                .is_some_and(|node| node.role() == Role::User)
-            {
-                body = body
-                    .child(button(
-                        "context-edit",
-                        "Edit",
-                        false,
-                        cx,
-                        move |this, window, cx| {
-                            this.modal = None;
-                            this.preview(edit.clone(), true, window, cx);
-                        },
-                    ))
-                    .child(button(
-                        "context-generate",
-                        "Generate response",
-                        false,
-                        cx,
-                        move |this, window, cx| {
-                            this.modal = None;
-                            this.generate(generate.clone(), window, cx);
-                        },
-                    ));
-            }
-            body = body
-                .child(button(
-                    "context-reply",
-                    "Continue from this node",
-                    false,
-                    cx,
-                    move |this, window, cx| {
-                        this.modal = None;
-                        this.reply(reply.clone(), window, cx);
-                    },
-                ))
-                .child(button(
-                    "context-descendants",
-                    "Select node and descendants",
-                    false,
-                    cx,
-                    move |this, _, cx| {
-                        this.editor.selection = this.editor.project.graph.descendants(&descendants);
-                        this.editor.selection.insert(descendants.clone());
-                        this.modal = None;
-                        this.refresh(cx);
-                    },
-                ));
+            items.push(menu_item(
+                "context-generate",
+                "Generate response",
+                cx,
+                move |this, window, cx| this.generate(generate.clone(), window, cx),
+            ));
         }
-        body.child(button(
-            "context-new",
-            "New user node here",
-            false,
+        let reply = id.to_owned();
+        let descendants = id.to_owned();
+        items.push(menu_item(
+            "context-reply",
+            "Continue from this node",
             cx,
-            move |this, window, cx| {
-                this.modal = None;
-                this.create_user(position, Vec::new(), window, cx);
-            },
-        ))
-        .child(button(
-            "context-add-file",
-            "Add file…",
-            false,
+            move |this, window, cx| this.reply(reply.clone(), window, cx),
+        ));
+        items.push(menu_item(
+            "context-descendants",
+            "Select node and descendants",
             cx,
-            move |this, window, cx| {
-                this.modal = None;
-                this.pick_file(position, window, cx);
+            move |this, _, cx| {
+                this.editor.selection = this.editor.project.graph.descendants(&descendants);
+                this.editor.selection.insert(descendants.clone());
+                this.refresh(cx);
             },
-        ))
-        .child(button(
-            "context-export",
-            "Export selection as Markdown…",
-            false,
-            cx,
-            |this, window, cx| {
-                this.modal = None;
-                this.export(false, window, cx);
-            },
-        ))
-        .child(button(
-            "context-delete",
-            "Delete selected nodes",
-            false,
-            cx,
-            |this, _, cx| {
-                this.modal = None;
-                this.delete_selected(cx);
-            },
-        ))
-        .into_any_element()
+        ));
+        items
     }
+
+    fn open_context_menu(
+        &mut self,
+        items: Vec<PopupMenuItem>,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let focus = self.focus.clone();
+        let menu = PopupMenu::build(window, cx, |menu, _, _| {
+            items
+                .into_iter()
+                .fold(menu.action_context(focus), PopupMenu::item)
+        });
+        // The menu dismisses itself after an item, on Escape and on an outside
+        // click. By then its item may have opened another modal.
+        cx.subscribe(&menu, |this, dismissed, _: &DismissEvent, cx| {
+            if matches!(&this.modal, Some(Modal::ContextMenu { menu, .. }) if *menu == dismissed) {
+                this.modal = None;
+                cx.notify();
+            }
+        })
+        .detach();
+        self.open_modal(Modal::ContextMenu { menu, at }, window, cx);
+    }
+}
+
+fn menu_item(
+    id: &'static str,
+    label: &'static str,
+    cx: &Context<Workspace>,
+    action: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
+) -> PopupMenuItem {
+    let workspace = cx.weak_entity();
+    PopupMenuItem::element(move |_, _| div().debug_selector(|| id.into()).child(label)).on_click(
+        move |_, window, cx| {
+            let _ = workspace.update(cx, |this, cx| action(this, window, cx));
+        },
+    )
+}
+
+/// The layer blocks the window under the menu without dimming it.
+fn context_menu(menu: Entity<PopupMenu>, at: Point<Pixels>, cx: &Context<Workspace>) -> AnyElement {
+    div()
+        .occlude()
+        .absolute()
+        .inset_0()
+        // It also hides right clicks from the canvas, so pass them on: the
+        // menu then reopens at the new position.
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                this.canvas
+                    .update(cx, |canvas, cx| canvas.context_at(event.position, cx));
+            }),
+        )
+        .child(
+            anchored()
+                .position(at)
+                .child(div().debug_selector(|| "context-menu".into()).child(menu)),
+        )
+        .into_any_element()
 }
 
 fn column() -> Div {
@@ -2163,11 +2165,10 @@ mod tests {
         });
         cx.update(|window, cx| {
             workspace.update(cx, |this, cx| {
-                this.open_modal(
-                    Modal::Context {
-                        node: Some(id.clone()),
-                        position: Position::default(),
-                    },
+                this.open_graph_menu(
+                    Some(id.clone()),
+                    Position::default(),
+                    gpui::Point::default(),
                     window,
                     cx,
                 )
@@ -2191,11 +2192,10 @@ mod tests {
         let before = workspace.read_with(cx, |this, _| this.editor.edit_revision);
         cx.update(|window, cx| {
             workspace.update(cx, |this, cx| {
-                this.open_modal(
-                    Modal::Context {
-                        node: Some(id.clone()),
-                        position: Position::default(),
-                    },
+                this.open_graph_menu(
+                    Some(id.clone()),
+                    Position::default(),
+                    gpui::Point::default(),
                     window,
                     cx,
                 )
