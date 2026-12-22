@@ -98,7 +98,7 @@ impl RichText {
         &mut self,
         key: &str,
         command: bool,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         if !command || !self.focus.contains_focused(window, cx) {
@@ -106,6 +106,8 @@ impl RichText {
         }
         match key {
             "a" => {
+                // A partial selection left below would tint its range twice.
+                gpui_base::TextSelection::clear(window, cx);
                 self.selected_all = true;
                 cx.notify();
                 true
@@ -198,7 +200,13 @@ impl Render for RichText {
             .child(image_cache(self.images.clone()).w_full().child(text))
             // Over the content, because code blocks and tables have opaque backgrounds.
             .when(self.selected_all, |d| {
-                d.child(div().absolute().inset_0().bg(cx.theme().selection))
+                d.child(
+                    div()
+                        .debug_selector(|| "rich-answer-selected-all".into())
+                        .absolute()
+                        .inset_0()
+                        .bg(cx.theme().selection),
+                )
             })
             .into_any_element()
     }
@@ -987,6 +995,17 @@ let text = "$literal$";
         assert!(!copied.is_empty());
         assert!(source.starts_with(&copied));
         assert!(copied.len() < source.find('\n').unwrap());
+
+        // Select All replaces the partial selection: one even tint on the answer.
+        cx.simulate_keystrokes("cmd-a");
+        assert_eq!(cx.debug_bounds("rich-answer-selected-all"), Some(bounds));
+        let partial = workspace.read_with(cx, |this, cx| {
+            let rich = this.rich.read(cx);
+            rich.view.read(cx).selected_text()
+        });
+        assert_eq!(partial, "");
+        cx.simulate_click(start, gpui::Modifiers::default());
+        assert_eq!(cx.debug_bounds("rich-answer-selected-all"), None);
     }
 
     #[gpui::test]
