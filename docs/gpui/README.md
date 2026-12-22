@@ -104,6 +104,7 @@ The interface does not use a browser or WebView.
 
 Copy returns the exact source Markdown. In a focused rich answer, Cmd/Ctrl+A selects the whole answer. Cmd/Ctrl+C copies its source.
 Mouse selections copy selected text through the native text component.
+Selected text has a translucent accent tint in answers and text inputs.
 This replaces the browser's selection-length heuristic with an explicit whole-answer selection.
 Wide code lines wrap inside the panel. Copy preserves their original whitespace and line breaks.
 Selections that include a formula copy its TeX source with its delimiters, for example `$E=mc^2$` or a `$$` block.
