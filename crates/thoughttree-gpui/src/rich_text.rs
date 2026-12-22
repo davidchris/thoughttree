@@ -179,9 +179,9 @@ impl Render for RichText {
         div()
             .id("rich-answer")
             .debug_selector(|| "rich-answer".into())
+            .relative()
             .w_full()
             .track_focus(&self.focus)
-            .when(self.selected_all, |d| d.bg(cx.theme().selection))
             .capture_any_mouse_down(cx.listener(
                 |this, event: &gpui::MouseDownEvent, window, cx| {
                     this.selected_all = false;
@@ -196,6 +196,10 @@ impl Render for RichText {
                 }
             }))
             .child(image_cache(self.images.clone()).w_full().child(text))
+            // Over the content, because code blocks and tables have opaque backgrounds.
+            .when(self.selected_all, |d| {
+                d.child(div().absolute().inset_0().bg(cx.theme().selection))
+            })
             .into_any_element()
     }
 }

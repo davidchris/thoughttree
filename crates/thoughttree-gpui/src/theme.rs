@@ -42,7 +42,7 @@ pub fn lineage_glow() -> Hsla {
     glow.a = 0.45;
     glow
 }
-/// Text selection: an accent tint. TextView paints it over the glyphs, so it
+/// Text selection: an accent tint. Rich text paints it over the glyphs, so it
 /// stays translucent; a stronger tint washes out the syntax colors in code.
 pub fn selection() -> Hsla {
     accent().alpha(0.25)
@@ -128,8 +128,8 @@ mod tests {
                 let highlight = background.blend(selection);
                 let visible = contrast(highlight, background);
                 assert!(visible >= 2., "highlight {visible} on {background:?}");
-                // TextView paints a mouse selection over the glyphs; Select All
-                // and text inputs paint it behind them.
+                // Rich text paints the selection over the glyphs; text inputs
+                // and formulas paint it behind them.
                 for glyphs in [text.blend(selection), text] {
                     let readable = contrast(glyphs, highlight);
                     assert!(readable >= 4.5, "text {readable} on {background:?}");
