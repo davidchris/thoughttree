@@ -9,6 +9,7 @@ description = "Native GPUI desktop frontend for ThoughtTree"
 gpui = { package = "gpui-pre", version = "=0.3.7" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.7", features = ["runtime_shaders", "font-kit"] }
 gpui-component = { version = "=0.7.0", features = ["tree-sitter-languages"] }
+gpui-base = "=0.7.0"
 gpui-kit-assets = "=0.7.0"
 thoughttree-core = { path = "../thoughttree-core" }
 thoughttree-gpui-model = { path = "../thoughttree-gpui-model" }
