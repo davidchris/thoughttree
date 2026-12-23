@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+- **Guided Provider setup on macOS** — Welcome and Settings now let you install and sign in to Codex and Claude Code directly, without a global Node.js, npm, or Homebrew installation. Private managed installations live under `~/Library/Application Support/ThoughtTree/adapters/`, while existing installations and custom paths keep priority.
+- **Check for updates** — Settings now includes a manual **Check for updates** action that checks GitHub for a newer compatible macOS release and opens the download page.
+- **Pinch-to-zoom on the Graph canvas** — Trackpad pinch gestures zoom the Graph anchored at the cursor.
+- **Right-click menu at the cursor** — Context menus on the Graph canvas now open at the pointer location instead of a centered dialog.
+- **Visible text selection in the Panel** — Selected text in the side panel now uses a clear highlight color.
+- **Command-line installation** — Added `just install` to verify and install or update `/Applications/ThoughtTree.app` from the latest GitHub release on Apple silicon, plus a Homebrew Cask definition (`Casks/thoughttree.rb`) and universal build script support.
+
 ## 0.7.3
 
 - Codex model discovery and chat now use the `codex` executable installed next to `codex-acp`. Updating that CLI lets ThoughtTree pick up newly available models. An explicit `CODEX_PATH` still takes priority, and the adapter uses its bundled CLI when neither is available.
