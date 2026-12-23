@@ -14,7 +14,7 @@ ThoughtTree treats conversations as a directed acyclic graph (DAG) where each no
 
 ## Download and Install
 
-For Apple silicon Macs. If your release lacks **Install** and **Sign in** (v0.7.3 and earlier), use the [manual Provider instructions](#manual-provider-setup) for step 2.
+For Apple silicon Macs.
 
 1. Download the [latest ThoughtTree DMG](https://github.com/davidchris/thoughttree/releases/latest), open it and drag **ThoughtTree** to **Applications**.
 2. Open **ThoughtTree**. In Welcome, choose **Install** next to Codex, then **Sign in** and finish in your browser. If you already have Codex, choose **Check**. You can also use Claude Code and choose **Use as default** when it’s ready.
@@ -30,7 +30,7 @@ ThoughtTree downloads tools only when you choose **Install**. These private inst
 
 ### Manual Provider setup
 
-For v0.7.3 or a separately managed Codex installation, install Node.js and run:
+For a separately managed Codex installation (or v0.7.3 and earlier), install Node.js and run:
 
 ```bash
 npm install -g @agentclientprotocol/codex-acp@latest
